@@ -647,7 +647,7 @@ local function _openFolderCoverPicker(dir_path, menu, BookInfoManager)
     end
 
     GroupActions.openCoverPicker{
-        title         = _("Folder cover"),
+        title         = _("Folder Cover"),
         override_key  = dir_path,
         items         = items,
         menu          = menu,
@@ -684,7 +684,7 @@ local function _installFileDialogButton(BookInfoManager)
             if effective_style == "quad" and not in_list_view then return nil end
 
             return {{
-                text = _("Set folder cover"),
+                text = _("Set Folder Cover"),
                 callback = function()
                     local UIManager = require("ui/uimanager")
                     if fc and fc.file_dialog then UIManager:close(fc.file_dialog) end
@@ -730,7 +730,7 @@ local function _installFileDialogButton(BookInfoManager)
                 if not M.getSeriesGrouping() then return nil end
                 local series_name = (item_entry and item_entry.text) or ""
                 return {{
-                    text = _("Create collection"),
+                    text = _("Create Collection"),
                     callback = function()
                         local UIManager = require("ui/uimanager")
                         if fc and fc.file_dialog then UIManager:close(fc.file_dialog) end
@@ -745,7 +745,7 @@ local function _installFileDialogButton(BookInfoManager)
                 or file:match("([^/]+)/?$")
                 or file
             return {{
-                text = _("Create collection"),
+                text = _("Create Collection"),
                 callback = function()
                     local UIManager = require("ui/uimanager")
                     if fc and fc.file_dialog then UIManager:close(fc.file_dialog) end

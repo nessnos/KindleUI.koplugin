@@ -23,7 +23,7 @@ Made for jailbroken Kindles, and works on any device KOReader runs on.
 - **Home screen** with modules you arrange yourself, over several pages:
   - Currently Reading, Recent, To Be Read, Featured Collection, Author / Series Collection;
   - Two Columns, which puts any two modules side by side;
-  - Quote of the Day, Clock, Reading Goals, Reading Stats, Reading Heatmap, Quick Actions and more.
+  - Highlight of the Day (with Quote of the Day built in), Clock, Reading Goals, Reading Stats, Reading Heatmap, Quick Actions and more.
 - **Navigation bar** at the bottom:
   - a **Current Book** tab whose cover rises above the bar, like on KindleOS;
   - **groups** that open a Kindle-style menu (e.g. `Library ^` → Library, Authors, Series, Collections).
@@ -114,14 +114,20 @@ Add modules from **Settings → Home Screen → Edit Home Screen Layout → Add 
   - Rows of covers always show one row of two books in a column. Swipe them, or use the ‹ 1/3 › arrows next to their title, to see the rest.
   - The Clock can't go in a column; use its Column Width setting instead.
 - **Reading Calendar.** This month as a calendar filling a page, like KOReader's statistics Calendar view: the books you read each day as grey bars with their titles (one bar across consecutive days), the time read per day, and today highlighted. Use ‹ › next to the title to go back through earlier months (› is greyed out on the current month); it opens on the current month every time you go Home. Tap the calendar to open KOReader's full Calendar view. Settings: *Height* (100% fills the page, so give it a page of its own), *Week starts on* (Monday or Sunday), *Show reading time per day*, section label. It needs the Reading statistics plugin.
-- **Year in Books.** The books you finished each month of the year as a bar chart of covers: one column per month, the latest book's cover on top and the others as slices under it, so a busy month stands taller. The count is above each column, the current month is in bold with a dot under it, and the title shows how many books you finished this year. Tap a month for the list of books finished then; tap a book to open it, change its finish date, or remove it from the chart (for a book you read long ago and only marked Finished now — it stays Finished but no longer counts toward your reading goal; undo with *Exclude from goals* in the book's statistics). ‹ › go to earlier years. A book counts once it's marked *Finished*. Settings: *Cover size*, *Show covers*, section label.
+- **Year in Books.** The books you finished each month of the year as a bar chart of covers: one column per month, the latest book on top and the others as slices underneath, with the count above. It reads from the Reading Log, so paper books and deleted ebooks are included; books without a cover get a placeholder (the title's initial) and sit under the books with real covers. Tap a month for its list: *+ Add a book to <month>* (a book on this Kindle with the date you read it, or a paper book), or tap a book to open, edit or remove it. Tap an empty month to add a book straight away. ‹ › go to earlier years. Settings: *Cover size*, *Show covers*, *Add a finished book*, *Open the Reading Log*, section label.
 - **Monthly TBR.** A to-read checklist for each month. Each book has a checkbox that ticks itself once the book is marked *Finished*; you can also tick a book by hand (for books read elsewhere). Tap a book to open it, long-press it to remove it, move it to next month or edit the list. *+ Add books* opens your library as a checklist to choose this month's books; ‹ › go to other months (up to 3 ahead, to plan). You can also long-press a book in the Library → *Add to October TBR*. Settings: *Edit this month's / next month's TBR*, *Carry over unread books from last month*, *Books shown*, *Show covers*, section label.
-- **Recently Finished (Reading Log).** Every book you finish, paper books included. Ebooks marked *Finished* are copied in automatically (title, author, date, pages), so they stay in the log after you delete the file. Tap *+ Add a book* to log a paper book (title, author, pages, date). Tap a book to open it, long-press to edit or remove it; *See all* shows the whole log by year. Settings: *Add a finished book*, *Open the Reading Log*, *Import finished ebooks from earlier years*, *Books shown*, section label.
+- **Recently Finished (Reading Log).** Every book you finish, paper books included. Ebooks marked *Finished* are copied in automatically (title, author, date, pages), so they stay in the log after you delete the file. Tap *+ Add a book* to log a book on this Kindle (picked from your library, with the date you read it) or a paper book (title, author, pages, date). Tap a book to open it, long-press to edit or remove it; *See all* shows the whole log by year. Settings: *Add a finished book*, *Open the Reading Log*, *Import finished ebooks from earlier years*, *Books shown*, section label.
 - **Book Spine Stack.** This year's finished books from the Reading Log as a pile of book spines, each as thick as the book is long, the latest on top; a new pile starts when one gets too tall. ‹ › go to earlier years; tap a spine for the book's details. Settings: *Height*, *Scale*, *Show titles on spines*, section label.
 - **Bookshelf.** This year's finished books from the Reading Log standing side by side on wooden shelves, titles up the spines. Spine thickness follows the page count; ebooks still on the device take their spine colour from the cover, other books get a cloth colour. A new shelf starts when one is full; when the year doesn't fit, spines get thinner, then only the latest books are shown. ‹ › go to earlier years; tap a spine for the book's details. Settings: *Shelf height*, *Shelves*, *Spine colour from the cover*, section label.
-- **And more:** Recent, To Be Read, New Books, Cover Deck, Collections, Quote of the Day, Clock, Reading Goals, Reading Stats, Reading Heatmap, Quick Actions, Action List and Spacer.
+- **Also Reading.** The other books you're in the middle of, drawn like the Monthly TBR: a small cover, the title, a thin progress bar with the percentage, and the author. The Currently Reading book is left out unless you ask for it. *All N ›* lists every book in progress. Settings: *Books shown*, *Order* (last opened, nearly finished first, just started first), *Include the Currently Reading book*, *Long press*, section label.
+- **Highlight of the Day** (replaces Quote of the Day). One of your own highlights, a new one each day, in serif italics behind a thin black rule, with the book it's from underneath (cover, title, author, page). Tap to open the book at that highlight; ‹ › step through the others. *Source* picks what it shows: *My highlights* (book quotes until you have some), *My highlights and book quotes*, *Book quotes* (the title then reads "Quote of the Day"), *My quotes file*, or *My quotes file and my highlights*. If you had Quote of the Day on a screen, it is swapped for this module automatically, with the same source, width and frame. Settings: *Source*, *Quotes file*, *Lines shown*, *Serif italics*, *Long press*, section label.
+- **This Week.** Seven bars, Monday to Sunday (or the last 7 days), with the time read over each bar and today underlined. The grey line under the title gives the week's total and your streak; the footer shows your best day and your daily average. Tap for Reading Insights, or the footer for the Streak Manager. Needs the Reading statistics plugin.
+- **Reading Stats (At a Glance)** is drawn like the Monthly TBR now: big bold numbers with grey captions, split by thin rules, under an "At a Glance" title; they wrap onto more rows in a narrow column. It has one look only. For a card around it, use the same *Appearance → Frame / Background Opacity* as every other module (the old rounded tiles and their *Tile Opacity*, *Alignment* and *Text Size* settings are gone). Besides the reading numbers it has library numbers: *Library — Books / Authors / Series / Free Space* (with a usage bar) and *This year — Books*; tap Books, Authors or Series to open that view of the Library. (This replaces the separate "Your Library" module; if you had it, it turns into Reading Stats with the same numbers.)
+- **Discover.** A handful of unread books from your own library, picked for the day, with their titles under the covers. ‹ › deal another handful.
+- **List layout.** Recent Books, New Books and To Be Read now use the Monthly TBR look by default (one row per book: cover, title, author, progress bar, percentage, *See all ›*). Featured Collection, Author / Series Collection, Flat Library and Discover can switch to it too. Settings → *Layout* (*List* or *Covers*) and *Books shown in list*.
+- **And more:** Cover Deck, Collections, Clock, Reading Goals, Reading Heatmap, Quick Actions, Action List and Spacer.
 
-Progress bars in modules are thin and black. Collection titles show their book count on a smaller second line.
+Progress bars in modules are rounded and black. Quick Actions buttons are borderless grey tiles. Every module title has a smaller grey line under it, like the Monthly TBR's "3 of 5 read": the book count, when you last read the Currently Reading book, how many collections you have, and so on. The Action List uses the same rows as the Monthly TBR (left-aligned, a thin grey rule between them).
 
 ## Navigation bar
 
@@ -170,6 +176,8 @@ With text labels on, the group's name gets a small up chevron. The group's tab s
 - **"Last opened" sort.** In the library's *Sort by* menu: books you opened most recently first, using KOReader's reading history (more reliable than KOReader's "last read date", which depends on the file's access time). Books never opened come last; with *Group series in All books* a series sorts by its most recently opened book.
 - **Authors sorted by last name** ("Hazelwood", "Le Guin", "Maas"…) but shown as "First Last". "Herbert, Frank" is shown as "Frank Herbert". Switch it off under Settings → Library → *Sort Authors by Last Name*.
 - **Browse by author and series**, folder covers, series grouping and more (from SimpleUI).
+- **Add to Reading Log.** Long-press a book → *Add to Reading Log…* logs it with the date you read it (title, author and pages filled in). Books already in the log show their date, and the button opens the entry for editing.
+- **Finish date.** When you mark a book *Finished* (in the Library, at the end of a book or in the book's status screen), KindleUI asks when you finished it: *Today* or *Another date…*. The date goes to KOReader and the Reading Log. Switch it off in Recently Finished's settings (*Ask for the Date When a Book Is Marked Finished*).
 - Author and series views don't show the "Page x of y" line at the bottom, so it can't sit behind the Current Book cover.
 
 ## Opening and closing books
@@ -179,6 +187,10 @@ KindleUI hides KOReader's "Opening file…" popup and the "Closing book…" noti
 To get the popups back, switch off Settings → Behaviour → **Hide Opening / Closing Popups**. The *Closing Book Notice* option then works again.
 
 If you used the separate `2-no-open-close-popup.lua` patch, you can delete it.
+
+## Sleep screen progress
+
+Settings → Style → **Sleep Screen Progress**: a plain bar on the sleep screen showing how far you are in the book — no text, no numbers, like looking at a closed paper book. It's painted on top of whichever sleep screen you use (cover, image, blank…). Choose the position (bottom, top, left or right edge), thickness, distance from the edge and color, and optionally show the unread part faintly. The bar follows the book you're reading, or the last book you read. It keeps its chosen color in dark mode too.
 
 ## Status bar
 
@@ -228,9 +240,17 @@ KindleUI started from SimpleUI. The main additions:
 | `modules/module_calendar.lua` | Reading Calendar. |
 | `modules/module_year_books.lua` | Year in Books. |
 | `modules/module_month_tbr.lua` | Monthly TBR. |
+| `engines/kui_list.lua` | The Monthly TBR look, shared: list rows, footer line, number tiles, tap / hold handling. |
+| `modules/module_also_reading.lua` | Also Reading. |
+| `modules/module_highlight.lua` | Highlight of the Day (and the old Quote of the Day; `module_quote.lua` is now only its data). |
+| `modules/module_this_week.lua` | This Week. |
+| `engines/kui_library_stats.lua` | Library numbers for Reading Stats (books, authors, series, free space). |
+| `infra/kui_migrations.lua` | One-time moves: Quote of the Day → Highlight of the Day, Your Library → Reading Stats. |
+| `modules/module_discover.lua` | Discover. |
 | `modules/module_reading_log.lua` | Reading Log (paper + ebooks) and the Recently Finished card. |
 | `modules/module_spine_stack.lua` | Book Spine Stack. |
 | `modules/module_bookshelf.lua` | Bookshelf (books standing on shelves). |
+| `features/kui_sleep_progress.lua` | Progress bar on the sleep screen. |
 | `engines/kui_kobo_tiles.lua` | Shared shuffle logic (and the older Kobo-style shelves). |
 | `infra/kui_chevron.lua`, `infra/kui_battery.lua` | The chevron and the horizontal battery. |
 

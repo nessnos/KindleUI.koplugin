@@ -1799,7 +1799,7 @@ function M.makeFontMenuItems()
 
     -- ── Toggle: enable custom font ────────────────────────────────────────
     items[#items + 1] = {
-        text         = _("Enable custom UI font"),
+        text         = _("Enable Custom UI Font"),
         checked_func = _isEnabled,
         callback     = function()
             local new_val = not _isEnabled()

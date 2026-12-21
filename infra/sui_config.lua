@@ -1055,6 +1055,7 @@ function M.makeStepperItem(opts)
     return {
         text_func      = opts.text_func,
         separator      = opts.separator or nil,
+        enabled_func   = opts.enabled_func,
         keep_menu_open = true,
         value_func     = function() return tostring(opts.get()) .. unit end,
         callback       = function()
@@ -1473,7 +1474,7 @@ end
 
 function M.makeLabelToggleItem(mod_id, default_label, refresh, _lc)
     return {
-        text           = _lc("Show section label"),
+        text           = _lc("Show Section Label"),
         checked_func   = function() return not M.isLabelHidden(mod_id) end,
         keep_menu_open = true,
         callback       = function()
@@ -2295,7 +2296,7 @@ function M.applyFirstRunDefaults()
     def(PFX .. "reading_goals_enabled",   false)
     def(PFX .. "reading_stats_enabled",   false)
     def(PFX .. "action_list_enabled",     false)
-    def(PFX .. "module_order",            { "quote", "currently", "recent", "clock", "coverdeck", "new_books", "tbr", "collections", "reading_goals", "reading_stats", "quick_actions_row_000001", "quick_actions_row_000002", "quick_actions_row_000003", "action_list" })
+    def(PFX .. "module_order",            { "highlight_day", "currently", "recent", "clock", "coverdeck", "new_books", "tbr", "collections", "reading_goals", "reading_stats", "quick_actions_row_000001", "quick_actions_row_000002", "quick_actions_row_000003", "action_list" })
 
     -- NOTE on the def()/nilOrTrue() contract: every boolean setting read via
     -- SUISettings:nilOrTrue() treats an *unset* key as true. That inline

@@ -152,17 +152,13 @@ local BUILTIN_PRESETS = {
         id = "builtin_mindful_reading",
         name = _("Mindful Reading"),
         desc = _("Clock") .. ", " .. _("Currently Reading") .. ", " .. _("Quote of the Day"),
-        layout = { pages = { { id = 1, modules = { "clock", "quote", "currently" } } } },
+        layout = { pages = { { id = 1, modules = { "clock", "highlight_day", "currently" } } } },
         settings = {
             simpleui_hs_clock_scale = 100,
             simpleui_hide_label_clock = false,
-            -- module_quote.lua's SETTING_SOURCE/SETTING_ALIGN constants
-            -- already carry a "simpleui_" prefix of their own, on top of
-            -- the pfx ("simpleui_hs_") every setter/getter concatenates in
-            -- front of them — unlike module_clock's bare "clock_align"
-            -- suffix. The resulting on-disk key really is double-prefixed.
-            simpleui_hs_simpleui_quote_source = "quotes",
-            simpleui_hs_simpleui_quote_align = "center",
+            -- KindleUI: Quote of the Day is now Highlight of the Day with
+            -- the built-in book quotes as its source.
+            simpleui_hs_highlight_day_source = "quotes",
             -- "currently" is deliberately left unconfigured here — it renders
             -- with whatever sui_config.lua's applyFirstRunDefaults() (or the
             -- user's own customization, if any) currently defines.
@@ -218,15 +214,14 @@ local BUILTIN_PRESETS = {
         name = _("Dashboard"),
         desc = _("Clock") .. ", " .. _("Quote of the Day") .. ", " .. _("Currently Reading") .. ", "
             .. _("Reading Goals") .. ", " .. _("Reading Stats"),
-        layout = { pages = { { id = 1, modules = { "clock", "quote", "currently", "reading_goals", "reading_stats" } } } },
+        layout = { pages = { { id = 1, modules = { "clock", "highlight_day", "currently", "reading_goals", "reading_stats" } } } },
         settings = {
             simpleui_hs_clock_scale       = 70,
             simpleui_hs_clock_align       = "left",
             simpleui_hs_bento_width_clock = 40,
 
-            simpleui_hs_quote_scale             = 80,
-            simpleui_hs_simpleui_quote_align    = "right",  -- see note on the double prefix above
-            simpleui_hs_bento_width_quote       = 60,
+            simpleui_hs_highlight_day_source    = "quotes",  -- KindleUI: was Quote of the Day
+            simpleui_hs_bento_width_highlight_day = 60,
 
             -- "currently" is deliberately left unconfigured here — it renders
             -- with whatever sui_config.lua's applyFirstRunDefaults() (or the
@@ -243,7 +238,7 @@ local BUILTIN_PRESETS = {
 
             -- Scale is left unconfigured so the module renders at its default
             -- text size. Only "Today — Time" and "Streak" are shown.
-            simpleui_hs_reading_stats_type        = "list",
+            simpleui_hs_reading_stats_type        = "soft",
             simpleui_hs_bento_width_reading_stats = 65,
             simpleui_hs_reading_stats_items       = { "today_time", "streak" },
         }
@@ -841,7 +836,7 @@ function SUIPresets.makeMenuItems(opts)
 
     -- ── Save as new preset ────────────────────────────────────────────
     items[#items + 1] = {
-        text            = _("Save as new preset"),
+        text            = _("Save as New Preset"),
         keep_menu_open  = true,
         callback = function()
             local dialog
@@ -899,7 +894,7 @@ function SUIPresets.makeMenuItems(opts)
     -- ── Manage presets ────────────────────────────────────────────────
     if #names > 0 then
         items[#items + 1] = {
-            text = _("Manage presets"),
+            text = _("Manage Presets"),
             sub_item_table_func = function()
                 local sub = {}
                 for _i, name in ipairs(SUIPresets.listNames()) do
@@ -907,7 +902,7 @@ function SUIPresets.makeMenuItems(opts)
                     sub[#sub + 1] = {
                         text = _name,
                         sub_item_table = {
-                            { text = _("Update with current settings"), callback = function()
+                            { text = _("Update with Current Settings"), callback = function()
                                 showDialog(ConfirmBox():new{
                                     text = string.format(_("Overwrite preset \"%s\" with the current homescreen settings?"), _name),
                                     ok_text     = _("Overwrite"),
@@ -975,12 +970,12 @@ function SUIPresets.makeMenuItems(opts)
             sui_build = opts.lock_overlay and function(ctx, _item)
                 local SUIWindow = require("engines/sui_window")
                 return SUIWindow.ListRow{
-                    title        = _("Manage presets"),
+                    title        = _("Manage Presets"),
                     inner_w      = ctx.inner_w,
                     show_chevron = true,
                     on_tap       = function()
                         ctx.push("nested_menu", {
-                            title = _("Manage presets"),
+                            title = _("Manage Presets"),
                             items_func = function()
                                 return {
                                     {
@@ -1074,7 +1069,7 @@ function SUIPresets.makeMenuItems(opts)
 
     -- ── Import ────────────────────────────────────────────────────────
     items[#items + 1] = {
-        text = _("Import preset"),
+        text = _("Import Preset"),
         sub_item_table_func = function()
             local sub   = {}
             local files = SUIPresets.listImportFiles()
@@ -1111,7 +1106,7 @@ function SUIPresets.makeMenuItems(opts)
     -- ── Export ────────────────────────────────────────────────────────
     if #names > 0 then
         items[#items + 1] = {
-            text = _("Export preset"),
+            text = _("Export Preset"),
             sub_item_table_func = function()
                 local sub = {}
                 for _i, name in ipairs(SUIPresets.listNames()) do

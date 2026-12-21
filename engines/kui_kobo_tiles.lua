@@ -304,6 +304,22 @@ function M.openSource(src, ctx)
     showBookList(M.sourceName(src), M.sourceFiles(src), ctx)
 end
 
+--- KindleUI: opens the library's Authors or Series list (Library at a
+--- Glance tiles). Falls back to the library itself.
+function M.openBrowse(kind, ctx)
+    local ok_bm, BM = pcall(require, "features/library/sui_library_browse")
+    local fm = liveFM()
+    if not (fm and fm.file_chooser and ok_bm and BM and BM.navigateTo
+            and BM.isEnabled and BM.isEnabled()) then
+        return M.openSource({ kind = "library" }, ctx)
+    end
+    closeViewsAboveLibrary()
+    local ok = pcall(BM.navigateTo, fm, kind)
+    if not ok then return M.openSource({ kind = "library" }, ctx) end
+    if ctx and ctx.close_fn then ctx.close_fn() end
+    markLibraryTab()
+end
+
 -- ---------------------------------------------------------------------------
 -- Layout
 -- ---------------------------------------------------------------------------
@@ -730,7 +746,7 @@ function M.commonMenuItems(ctx_menu, inst_id, count_default)
     }
 
     items[#items + 1] = {
-        text = _lc("Number of tiles"),
+        text = _lc("Number of Tiles"),
         value_func = function() return tostring(M.getTileCount(pfx, inst_id)) end,
         sub_item_table_func = function()
             local vals = {}
@@ -750,7 +766,7 @@ function M.commonMenuItems(ctx_menu, inst_id, count_default)
         end,
     }
     items[#items + 1] = {
-        text = _lc("Shuffle now"),
+        text = _lc("Shuffle Now"),
         keep_menu_open = true,
         separator = true,
         callback = function()
@@ -760,7 +776,7 @@ function M.commonMenuItems(ctx_menu, inst_id, count_default)
         end,
     }
     items[#items + 1] = {
-        text = _lc("Tiles per row"),
+        text = _lc("Tiles per Row"),
         value_func = function() return tostring(M.getPerRow(pfx, inst_id)) end,
         sub_item_table_func = function()
             return radioList({ 1, 2, 3 }, tostring,
@@ -781,7 +797,7 @@ function M.commonMenuItems(ctx_menu, inst_id, count_default)
         end,
     }
     items[#items + 1] = {
-        text = _lc("Serif titles (like Kobo)"),
+        text = _lc("Serif Titles (like Kobo)"),
         checked_func = function() return M.useSerif(pfx, inst_id) end,
         keep_menu_open = true,
         callback = function()

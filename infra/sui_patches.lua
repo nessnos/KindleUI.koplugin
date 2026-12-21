@@ -3256,7 +3256,7 @@ local function _readCurrentStatus(file)
     return status
 end
 
-local function _onStatusChanged(file)
+local function _onStatusChanged(file, old_status)
     -- saveSummary has already flushed the new status to disk by the time
     -- this runs (before caller_callback() in the FM paths; after flush() in
     -- the reader paths — see patchReaderMarkBook / patchBookStatusWidget
@@ -3276,6 +3276,17 @@ local function _onStatusChanged(file)
         local md5 = ds:readSetting("partial_md5_checksum")
         pcall(function() ds:close() end)
         if md5 then DB.removeByMd5(md5) end
+    end)
+
+    -- KindleUI: a book that has just become Finished → ask for the date
+    -- (today, or another day). Only for a real change (old_status known
+    -- and not already "complete"), so editing a finished book doesn't ask.
+    pcall(function()
+        if new_status ~= "complete" or old_status == "complete" or old_status == false then return end
+        local RL = require("modules/module_reading_log")
+        if RL and RL.askFinishDate and RL.askDateEnabled() then
+            UIManager:scheduleIn(0.3, function() RL.askFinishDate(file) end)
+        end
     end)
 
     -- KindleUI: the Year in Books chart counts finished books.
@@ -3307,6 +3318,7 @@ local function _onStatusChanged(file)
     -- 2. Invalidate the StatsProvider cache so books_year/books_total are
     --    re-counted from sidecars on the next render.
     local SP = package.loaded["modules/module_stats_provider"]
+    if SP and SP.invalidateFinishedCache then pcall(SP.invalidateFinishedCache) end
     if SP and SP.invalidate then
         pcall(SP.invalidate)
     end
@@ -3368,8 +3380,10 @@ function M.patchStatusButtons(plugin)
             file = doc_settings_or_file
         end
 
+        -- status before the change (nil = no sidecar yet = not finished)
+        local old_status = file and _readCurrentStatus(file) or nil
         local wrapped_callback = function()
-            if file then _onStatusChanged(file) end
+            if file then _onStatusChanged(file, old_status) end
             if caller_callback then caller_callback() end
         end
         return orig_gen_row(doc_settings_or_file, wrapped_callback)
@@ -3437,11 +3451,18 @@ function M.patchReaderMarkBook(plugin)
     plugin._orig_readerstatus_markbook = orig_mark_book
 
     ReaderStatus.markBook = function(rs_self, ...)
+        -- status before the change, from the open book's settings
+        local old_status
+        pcall(function()
+            local ds = rs_self.ui and rs_self.ui.doc_settings
+            local sm = ds and ds:readSetting("summary")
+            old_status = type(sm) == "table" and sm.status or nil
+        end)
         orig_mark_book(rs_self, ...)
         -- markBook() already flushed doc_settings before returning, so the
         -- sidecar is current by the time _onStatusChanged reads it back.
         local file = rs_self.document and rs_self.document.file
-        if file then _onStatusChanged(file) end
+        if file then _onStatusChanged(file, old_status) end
     end
 end
 
@@ -3479,9 +3500,11 @@ function M.patchBookStatusWidget(plugin)
         -- stale state and the change only shows up on the next unrelated
         -- repaint.
         if was_updated and file then
+            -- status before the change: still the one on disk
+            local old_status = _readCurrentStatus(file)
             local orig_close_callback = bsw_self.close_callback
             bsw_self.close_callback = function(...)
-                _onStatusChanged(file)
+                _onStatusChanged(file, old_status)
                 if orig_close_callback then return orig_close_callback(...) end
             end
         end

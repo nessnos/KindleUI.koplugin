@@ -65,6 +65,40 @@ function HW.levelColor(level)
     return Blitbuffer.gray(_LEVEL_GRAY[level + 1] or _LEVEL_GRAY[1])
 end
 
+-- KindleUI: smooth (anti-aliased) rounded squares and rings. KOReader's
+-- own paintRoundedRect has jagged corners at these small sizes; these use
+-- infra/sui_aa_paint, falling back to the plain fill if that fails.
+local _AA
+local function AA()
+    if _AA == nil then
+        local ok, m = pcall(require, "infra/sui_aa_paint")
+        _AA = ok and m or false
+    end
+    return _AA or nil
+end
+
+function HW.smoothSquare(bb, x, y, w, h, r, color)
+    local aa = AA()
+    if aa then
+        local ok, done = pcall(aa.fillRoundedRect, bb, x, y, w, h, r, color, 255)
+        if ok and done then return end
+    end
+    bb:paintRoundedRect(x, y, w, h, color, r)
+end
+
+-- A ring of `t` px drawn just outside the square (x, y, size), leaving a
+-- `gap` px margin between square and ring.
+function HW.smoothRing(bb, x, y, size, r, t, gap, color)
+    local o = t + gap
+    local aa = AA()
+    if aa then
+        local ok, done = pcall(aa.strokeRoundedRect, bb, x - o, y - o, size + 2 * o, size + 2 * o, r + o, t, color)
+        if ok and done then return end
+    end
+    -- fallback: thick plain border
+    bb:paintBorder(x - o, y - o, size + 2 * o, size + 2 * o, t, color, r + o)
+end
+
 -- One heatmap square: a rounded, borderless square painted straight onto
 -- the blitbuffer (same look as the home card).
 local Widget = require("ui/widget/widget")
@@ -72,7 +106,7 @@ local RoundCell = Widget:extend{ size = 0, color = nil }
 function RoundCell:getSize() return Geom:new{ w = self.size, h = self.size } end
 function RoundCell:paintTo(bb, x, y)
     self.dimen = Geom:new{ x = x, y = y, w = self.size, h = self.size }
-    bb:paintRoundedRect(x, y, self.size, self.size, self.color, math.max(1, math.floor(self.size / 4)))
+    HW.smoothSquare(bb, x, y, self.size, self.size, math.max(1, math.floor(self.size / 4)), self.color)
 end
 
 local function buildCell(cell_size, _border, fill_color)

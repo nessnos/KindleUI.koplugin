@@ -1504,7 +1504,12 @@ local function _getPageDotClass()
         local clr_off = SUIStyle.COLOR.text_dim
         for i = 1, self.total_pages do
             local cx = x + (i - 1) * self.dot_touch_w + math.floor(self.dot_touch_w / 2)
-            bb:paintCircle(cx, cy, r, i == self.current_page and clr_on or clr_off)
+            local ok_hw, HW = pcall(require, "engines/sui_heatmap_widgets")
+            if ok_hw and HW and HW.smoothSquare then
+                HW.smoothSquare(bb, cx - r, cy - r, 2 * r, 2 * r, r, i == self.current_page and clr_on or clr_off)
+            else
+                bb:paintCircle(cx, cy, r, i == self.current_page and clr_on or clr_off)
+            end
         end
     end
     return _PageDotClass
@@ -1780,15 +1785,22 @@ function SUIWindow.Switch(opts)
         local border = math.max(2, Screen:scaleBySize(2))
         local dark = dim and Blitbuffer.COLOR_GRAY or Blitbuffer.COLOR_BLACK
         local knob_r = r - border * 2
+        -- KindleUI: smooth (anti-aliased) edges, like the heatmap squares.
+        local ok_hw, HW = pcall(require, "engines/sui_heatmap_widgets")
+        local function fill(px, py, pw, ph, c, pr)
+            if ok_hw and HW and HW.smoothSquare then HW.smoothSquare(bb, px, py, pw, ph, pr, c)
+            else bb:paintRoundedRect(px, py, pw, ph, c, pr) end
+        end
         if on then
-            bb:paintRoundedRect(x, y, w, h, dark, r)
+            fill(x, y, w, h, dark, r)
             local cx = x + w - r
-            bb:paintRoundedRect(cx - knob_r, y + r - knob_r, knob_r * 2, knob_r * 2, Blitbuffer.COLOR_WHITE, knob_r)
+            fill(cx - knob_r, y + r - knob_r, knob_r * 2, knob_r * 2, Blitbuffer.COLOR_WHITE, knob_r)
         else
-            bb:paintRoundedRect(x, y, w, h, Blitbuffer.COLOR_WHITE, r)
-            bb:paintBorder(x, y, w, h, border, dark, r)
+            -- outline: the dark pill, then white inside it
+            fill(x, y, w, h, dark, r)
+            fill(x + border, y + border, w - 2 * border, h - 2 * border, Blitbuffer.COLOR_WHITE, r - border)
             local cx = x + r
-            bb:paintRoundedRect(cx - knob_r, y + r - knob_r, knob_r * 2, knob_r * 2, dark, knob_r)
+            fill(cx - knob_r, y + r - knob_r, knob_r * 2, knob_r * 2, dark, knob_r)
         end
     end
     return sw
@@ -2388,7 +2400,7 @@ end
 ---       Example — hide conditionally:
 ---
 ---           {
----               text       = _("Advanced option"),
+---               text       = _("Advanced Option"),
 ---               callback   = function() ... end,
 ---               sui_hidden = function() return not developer_mode end,
 ---           }
@@ -2411,12 +2423,12 @@ end
 ---       toggle row, without touching the native menu:
 ---
 ---           {
----               text           = _("Font weight"),
+---               text           = _("Font Weight"),
 ---               sub_item_table = { ... radio items ... },   -- native menu
 ---               sui_build = function(ctx, item)
 ---                   return SUIWindow.ListRow{
 ---                       inner_w     = ctx.inner_w,
----                       title       = _("Font weight"),
+---                       title       = _("Font Weight"),
 ---                       right_value = Config.getFontWeight(),
 ---                       on_tap      = function()
 ---                           Config.cycleFontWeight()
@@ -2429,7 +2441,7 @@ end
 ---       Example — replace a sub-menu with an inline arrange list:
 ---
 ---           {
----               text                = _("Tab order"),
+---               text                = _("Tab Order"),
 ---               sub_item_table_func = function() return buildTabItems() end,
 ---               sui_build = function(ctx, item)
 ---                   local items = buildTabItems()
@@ -2444,7 +2456,7 @@ end
 ---       Example — flatten a sub-menu directly into the parent list (no push):
 ---
 ---           {
----               text           = _("Quick toggles"),   -- native: opens sub-menu
+---               text           = _("Quick Toggles"),   -- native: opens sub-menu
 ---               sub_item_table = { toggle_a, toggle_b, toggle_c },
 ---               sui_build = function(ctx, item)
 ---                   -- render the children inline, no navigation needed

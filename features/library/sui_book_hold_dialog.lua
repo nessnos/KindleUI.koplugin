@@ -514,7 +514,7 @@ function M.show(file, opts)
         -- consecutive rows automatically.
         buttons[#buttons + 1] = {
             {
-                text     = _("Open module settings"),
+                text     = _("Open Module Settings"),
                 callback = function()
                     UIManager:close(dialog)
                     opts.open_settings_fn()

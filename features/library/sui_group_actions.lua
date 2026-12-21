@@ -76,7 +76,7 @@ function GroupActions.openCoverPicker(args)
     }}
 
     picker = ButtonDialog:new{
-        title = args.title or _("Folder cover"),
+        title = args.title or _("Folder Cover"),
         title_align = "center",
         buttons = buttons,
     }

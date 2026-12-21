@@ -75,7 +75,7 @@ local function actionPickerItems(id, refresh)
     local items = {}
     -- Capture mode: pick any item straight from KOReader's own menu.
     items[#items + 1] = {
-        text = _("Pick from KOReader's menu (capture)"),
+        text = _("Pick from KOReader's Menu (Capture)"),
         help_text = _("Opens KOReader's menu. Go to the item you want and tap it: instead of running, it becomes this button's action. Close the menu to cancel."),
         separator = true,
         callback = function()
@@ -137,12 +137,12 @@ function M.buttonItems(id, refresh)
 
     if def and def.locked then
         items[#items + 1] = {
-            text = _("Always shown in quick settings"),
+            text = _("Always Shown in Quick Settings"),
             dim = true, callback = function() end,
         }
     else
         items[#items + 1] = {
-            text = _("Show in quick settings"),
+            text = _("Show in Quick Settings"),
             checked_func = function()
                 local cur = Store.getButton(id); return cur and cur.enabled
             end,
@@ -240,7 +240,7 @@ function M.buttonItems(id, refresh)
             sub_item_table_func = function() return actionPickerItems(id, refresh) end,
         }
         items[#items + 1] = {
-            text = _("Delete this button"),
+            text = _("Delete This Button"),
             keep_menu_open = true,
             callback = function()
                 local ConfirmBox = require("ui/widget/confirmbox")
@@ -270,7 +270,7 @@ function M.makeMenuItems(ctx_menu)
     local function buttonsItems()
         local items = {}
         items[#items + 1] = {
-            text = _("Add a custom button"),
+            text = _("Add a Custom Button"),
             keep_menu_open = true,
             callback = function()
                 Store.addCustomButton{ label = _("New button") }
@@ -279,7 +279,7 @@ function M.makeMenuItems(ctx_menu)
             end,
         }
         items[#items + 1] = {
-            text = _("Add a button from KOReader's menu"),
+            text = _("Add a Button from KOReader's Menu"),
             help_text = _("Capture mode: opens KOReader's menu; tap any item and it becomes a new button with that item's name."),
             callback = function()
                 require("features/quickpanel/qp_capture").start(function(action)
@@ -292,7 +292,7 @@ function M.makeMenuItems(ctx_menu)
             end,
         }
         items[#items + 1] = {
-            text = _("Arrange buttons"),
+            text = _("Arrange Buttons"),
             keep_menu_open = true,
             callback = function()
                 local SortWidget = require("ui/widget/sortwidget")
@@ -308,7 +308,7 @@ function M.makeMenuItems(ctx_menu)
                     }
                 end
                 UIManager:show(SortWidget:new{
-                    title = _("Arrange buttons"),
+                    title = _("Arrange Buttons"),
                     item_table = sort_items,
                     covers_fullscreen = true,
                     callback = function()
@@ -321,7 +321,7 @@ function M.makeMenuItems(ctx_menu)
             end,
         }
         items[#items + 1] = {
-            text = _("Buttons per row"),
+            text = _("Buttons per Row"),
             separator = true,
             sub_item_table_func = function()
                 local sub = {}
@@ -364,18 +364,18 @@ function M.makeMenuItems(ctx_menu)
 
     return {
         {
-            text = _("Top menu shows quick settings only"),
+            text = _("Top Menu Shows Quick Settings Only"),
             help_text = _("When on, tapping or swiping down at the top of the screen opens only the quick settings. Its KOReader button opens KOReader's full menu."),
             checked_func = function() return TM.isQuickMenuOnly() end,
             keep_menu_open = true,
             callback = function() TM.setQuickMenuOnly(not TM.isQuickMenuOnly()); refresh() end,
         },
         {
-            text = _("Device name"),
+            text = _("Device Name"),
             value_func = function() return QPDevice.name() end,
             keep_menu_open = true,
             callback = function()
-                askText(_("Device name"), Store.get("device_name") or "",
+                askText(_("Device Name"), Store.get("device_name") or "",
                     QPDevice.defaultName(),
                     function(t) Store.set("device_name", t or false); refresh() end)
             end,
@@ -385,17 +385,17 @@ function M.makeMenuItems(ctx_menu)
             sub_item_table_func = buttonsItems,
         },
         {
-            text = _("Slider options"),
+            text = _("Slider Options"),
             sub_item_table_func = function()
                 return {
                     {
-                        text = _("Brightness slider"),
+                        text = _("Brightness Slider"),
                         checked_func = function() return Store.get("slider_brightness") end,
                         keep_menu_open = true,
                         callback = function() Store.set("slider_brightness", not Store.get("slider_brightness")); refresh() end,
                     },
                     {
-                        text = _("Warmth slider"),
+                        text = _("Warmth Slider"),
                         checked_func = function() return Store.get("slider_warmth") end,
                         keep_menu_open = true,
                         callback = function() Store.set("slider_warmth", not Store.get("slider_warmth")); refresh() end,
@@ -410,13 +410,13 @@ function M.makeMenuItems(ctx_menu)
             end,
         },
         {
-            text = _("Dim the screen behind the panel"),
+            text = _("Dim the Screen Behind the Panel"),
             checked_func = function() return Store.get("dim_behind") end,
             keep_menu_open = true,
             callback = function() Store.set("dim_behind", not Store.get("dim_behind")); refresh() end,
         },
         {
-            text = _("Open quick settings"),
+            text = _("Open Quick Settings"),
             callback = function()
                 TM.closeOverlays()
                 UIManager:nextTick(TM.openQuickMenu)

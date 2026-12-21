@@ -434,7 +434,7 @@ function M.openVirtualCoverPicker(vpath, fc)
     end
 
     GroupActions.openCoverPicker{
-        title        = _("Folder cover"),
+        title        = _("Folder Cover"),
         override_key = vpath,
         items        = books,
         menu         = fc,
@@ -882,7 +882,7 @@ local function _installPatches()
                 local dlg
                 if style ~= "quad" or in_list_view then
                     extra[1] = {{
-                        text = _("Set folder cover"),
+                        text = _("Set Folder Cover"),
                         callback = function()
                             require("ui/uimanager"):close(dlg)
                             M.openVirtualCoverPicker(item.path, fc)
@@ -917,7 +917,7 @@ local function _installPatches()
                             and FC.resolveStyle(fc, item.path, item) or "single"
                         if effective_style ~= "quad" or in_list_view then
                             btns[#btns + 1] = {{
-                                text     = _("Set folder cover"),
+                                text     = _("Set Folder Cover"),
                                 callback = function()
                                     UIManager:close(dialog)
                                     M.openVirtualCoverPicker(item.path, fc)
@@ -925,7 +925,7 @@ local function _installPatches()
                             }}
                         end
                         btns[#btns + 1] = {{
-                            text     = _("Create collection"),
+                            text     = _("Create Collection"),
                             callback = function()
                                 UIManager:close(dialog)
                                 _createCollectionFromVirtualFolder(item.path, fc)

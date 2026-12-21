@@ -504,7 +504,7 @@ local function _showBookmarkBrowserSourceDialog(bb_ui)
     end
     local ButtonDialog = require("ui/widget/buttondialog")
     source_dialog = ButtonDialog:new{
-        title        = _("Bookmark browser"),
+        title        = _("Bookmark Browser"),
         title_align  = "center",
         width_factor = 0.8,
         buttons = {
@@ -525,9 +525,9 @@ local function _showBookmarkBrowserSourceDialog(bb_ui)
                     end
                 end)
             end }},
-            {{ text = _("Home folder"), enabled = home_dir ~= nil,
+            {{ text = _("Home Folder"), enabled = home_dir ~= nil,
                callback = function() open_with_source(home_dir, false) end }},
-            {{ text = _("Home folder + subfolders"), enabled = home_dir ~= nil,
+            {{ text = _("Home Folder + Subfolders"), enabled = home_dir ~= nil,
                callback = function() open_with_source(home_dir, true) end }},
             {{ text = _("Cancel"), callback = function()
                 if plugin then BB.setTempTabActive(plugin, "bookmark_browser", false, prev_action) end
@@ -2280,7 +2280,7 @@ function QA.showIconPicker(current_icon, on_select, default_label, _picker_handl
                 -- bar icons requiring svg/png only) are enforced by each
                 -- caller's own on_select guard, not by the picker itself.
                 extensions = SUIStyle.SUPPORTED_ICON_EXTS,
-                title      = _("Choose icon"),
+                title      = _("Choose Icon"),
                 onConfirm  = function(path) on_select(path) end,
                 onCancel   = function()
                     QA.showIconPicker(current_icon, on_select, default_label, _picker_handle, picker_key, allow_nerd, on_cancel)

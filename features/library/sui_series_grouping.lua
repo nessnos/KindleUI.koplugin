@@ -84,7 +84,7 @@ function SeriesGrouping.openCoverPicker(vpath, fc, BookInfoManager)
         end
     end
     GroupActions.openCoverPicker{
-        title         = _("Folder cover"),
+        title         = _("Folder Cover"),
         override_key  = vpath,
         items         = picker_items,
         menu          = fc,
@@ -405,7 +405,7 @@ function SeriesGrouping.install()
 
             if cover_available then
                 buttons[#buttons + 1] = {{
-                    text = _("Set folder cover"),
+                    text = _("Set Folder Cover"),
                     callback = function()
                         UIManager:close(dialog)
                         local ok_bim, BookInfoManager = pcall(require, "bookinfomanager")
@@ -417,7 +417,7 @@ function SeriesGrouping.install()
             end
 
             buttons[#buttons + 1] = {{
-                text = _("Create collection"),
+                text = _("Create Collection"),
                 callback = function()
                     UIManager:close(dialog)
                     SeriesGrouping.createCollection(vpath, series_name)

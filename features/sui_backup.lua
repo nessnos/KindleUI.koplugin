@@ -1077,7 +1077,7 @@ function Backup.makeMenuItems(ctx_menu)
     end
     local export_items = _makeToggleItems(export_entries)
     export_items[#export_items + 1] = {
-        text      = _("Export now…"),
+        text      = _("Export Now…"),
         separator = true,
         callback  = function()
             local dir = Backup.getBackupsDir()
@@ -1139,7 +1139,7 @@ function Backup.makeMenuItems(ctx_menu)
             local import_items = {}
 
             import_items[#import_items + 1] = {
-                text      = _("Choose backup file…"),
+                text      = _("Choose Backup File…"),
                 callback  = function() _startImportFlow(ctx_menu) end,
                 separator = true,
             }

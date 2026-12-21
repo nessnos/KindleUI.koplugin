@@ -1746,9 +1746,123 @@ function GridRenderer.makeModule(spec)
         end
     end
 
+    -- KindleUI: a grey line under the title from the module itself
+    -- ("5 in progress", "3 books to read"…).
+    if spec.sub_label and not M.label_sub_func then
+        local ck = spec.cache_key or ("_row_fps_" .. id)
+        function M.label_sub_func(ctx)
+            local fps = ctx and ctx[ck]
+            if type(fps) ~= "table" or #fps == 0 then return nil end
+            local ok, s = pcall(spec.sub_label, ctx, fps)
+            return ok and s or nil
+        end
+    end
+
+    -- -----------------------------------------------------------------------
+    -- KindleUI: List layout — the Monthly TBR look (engines/kui_list.lua):
+    -- one row per book with a small cover, the title, the author, a thin
+    -- progress bar and the percentage; "See all ›" when there are more.
+    -- spec.list_layout = { default = "list" | "covers" } turns the choice on.
+    -- -----------------------------------------------------------------------
+    local LIST_ROWS_DEF, LIST_ROWS_MIN, LIST_ROWS_MAX = 4, 1, 12
+    local function layoutOf(pfx)
+        if not spec.list_layout then return "covers" end
+        local v = SUISettings:readSetting((pfx or "") .. id .. "_layout")
+        if v == "list" or v == "covers" then return v end
+        return spec.list_layout.default or "covers"
+    end
+    M.layoutOf = layoutOf
+    local function listRows(pfx)
+        local v = tonumber(SUISettings:readSetting((pfx or "") .. id .. "_list_rows"))
+            or spec.list_layout and spec.list_layout.rows or LIST_ROWS_DEF
+        return math.max(LIST_ROWS_MIN, math.min(LIST_ROWS_MAX, math.floor(v)))
+    end
+    local function listFps(ctx)
+        local ck = spec.cache_key or ("_row_fps_" .. id)
+        local fps = ctx[ck]
+        if not fps then
+            fps = _filterFileList(spec.getFileList(ctx) or {}, row_opts, ctx)
+            ctx[ck] = fps
+        end
+        return fps
+    end
+    local LIST_OPTS = { covers = true, bars = true }
+    local function listHeight(ctx)
+        local KL = require("engines/kui_list")
+        local fps = listFps(ctx)
+        if #fps == 0 then return 0 end
+        local n = math.min(#fps, listRows(ctx.pfx))
+        return KL.listHeight(n, { covers = true, bars = true, footer = #fps > n })
+    end
+    local function listRow(fp, ctx)
+        local KL = require("engines/kui_list")
+        local title, authors = KL.bookMeta(fp)
+        local pre = ctx.prefetched and ctx.prefetched[fp]
+        local pct, status
+        if type(pre) == "table" then
+            pct = pre.percent
+            status = type(pre.summary) == "table" and pre.summary.status or nil
+            if type(pre.title) == "string" and pre.title ~= "" then title = pre.title end
+            if type(pre.authors) == "string" and pre.authors ~= "" then
+                authors = pre.authors:gsub("\n.*", " et al.")
+            end
+        end
+        if pct == nil and status == nil then
+            status, pct = KL.bookStatus(fp)
+        end
+        local row = { fp = fp, title = title, sub = authors }
+        if status == "complete" then
+            row.right = _("Finished")
+        elseif status == "abandoned" then
+            row.right = _("On hold")
+        elseif pct and pct > 0 then
+            row.pct = pct
+            row.right = KL.fmtPct(pct)
+        elseif spec.list_new_label ~= false then
+            row.right = _("New")
+        end
+        if spec.list_row then pcall(spec.list_row, row, fp, ctx) end
+        return row
+    end
+    local function listBuild(w, ctx)
+        local KL = require("engines/kui_list")
+        local fps = listFps(ctx)
+        ctx["_row_npages_" .. id] = 1
+        if #fps == 0 then return nil end
+        local n = math.min(#fps, listRows(ctx.pfx))
+        local rows = {}
+        for i = 1, n do rows[i] = listRow(fps[i], ctx) end
+        local more = #fps - n
+        local footer = more > 0 and { right = string.format(_("See all (%d more)  ›"), more) } or nil
+        local h = KL.listHeight(n, { covers = true, bars = true, footer = footer ~= nil })
+        local lw = KL.ListWidget:new{ width = w, height = h, rows = rows,
+            covers = LIST_OPTS.covers, bars = LIST_OPTS.bars, footer = footer }
+        return KL.card(lw, w, h, {
+            tap = function(hit)
+                if not hit then return true end
+                if hit.kind == "footer_right" then
+                    if spec.list_see_all then spec.list_see_all(ctx, fps)
+                    else
+                        local lbl = spec.label_fn and spec.label_fn(ctx.pfx) or spec.label or M.name
+                        KL.showBookMenu(lbl, fps, ctx)
+                    end
+                elseif hit.kind == "row" then
+                    KL.openRow(ctx, hit.row)
+                end
+                return true
+            end,
+            hold = function(hit)
+                return hit and hit.kind == "row" and KL.holdRow(ctx, id, hit.row)
+            end,
+        })
+    end
+
     function M.build(w, ctx)
         local lbl = spec.label_fn and spec.label_fn(ctx.pfx) or spec.label
         if lbl then Config.applyLabelToggle(M, lbl) end
+        if layoutOf(ctx.pfx) == "list" and not (ctx._kui_two_col and spec.list_layout.covers_in_two_col) then
+            return listBuild(w, ctx)
+        end
         row_opts.getFileList = function() return spec.getFileList(ctx) end
         row_opts.grid_rows, row_opts.grid_cols = _gridDims(ctx.pfx, ctx)
         -- Read at build time (not once in makeModule) so a change made in
@@ -1758,6 +1872,10 @@ function GridRenderer.makeModule(spec)
     end
 
     function M.getHeight(ctx)
+        if ctx and layoutOf(ctx.pfx) == "list"
+                and not (ctx._kui_two_col and spec.list_layout.covers_in_two_col) then
+            return listHeight(ctx)
+        end
         local grid_rows, grid_cols = _gridDims(ctx and ctx.pfx, ctx)
         return GridRenderer.getHeight(ctx, {
             id             = id,
@@ -1770,6 +1888,10 @@ function GridRenderer.makeModule(spec)
     end
 
     function M.updateCovers(widget, ctx)
+        -- List layout: covers are read at paint time; just report whether
+        -- any is still being extracted.
+        local lw = widget and (widget._kui_widget or (widget.coversDone and widget))
+        if lw and lw.coversDone then return lw:coversDone() end
         if spec.updateCovers then return spec.updateCovers(widget, ctx) end
         return GridRenderer.updateCovers(widget, ctx)
     end
@@ -1780,6 +1902,7 @@ function GridRenderer.makeModule(spec)
     -- every call, so grid_rows/grid_cols/getFileList/filterItem/etc. here
     -- always agree with what M.build most recently used.
     function M.updateStats(widget, ctx)
+        if widget and widget._kui_widget then return false end  -- List: rebuild
         if spec.updateStats then return spec.updateStats(widget, ctx) end
         return GridRenderer.updateStats(widget, ctx, row_opts)
     end
@@ -1794,6 +1917,34 @@ function GridRenderer.makeModule(spec)
             for _, it in ipairs(spec.extra_menu_items_before(ctx_menu)) do
                 items[#items + 1] = it
             end
+        end
+
+        -- KindleUI: List / Covers.
+        if spec.list_layout then
+            items[#items + 1] = Config.makeRadioSubmenuItem{
+                text    = _lc("Layout"),
+                options = {
+                    { value = "list",   label = _lc("List (like Monthly TBR)") },
+                    { value = "covers", label = _lc("Covers") },
+                },
+                get     = function() return layoutOf(pfx) end,
+                set     = function(v) SUISettings:saveSetting(pfx .. id .. "_layout", v) end,
+                refresh = refresh,
+            }
+            items[#items + 1] = Config.makeStepperItem{
+                text_func     = function() return _lc("Books Shown in List") end,
+                enabled_func  = function() return layoutOf(pfx) == "list" end,
+                get           = function() return listRows(pfx) end,
+                set           = function(v) SUISettings:saveSetting(pfx .. id .. "_list_rows", v) end,
+                title         = _lc("Books Shown in List"),
+                info          = _lc("How many books the list shows. The rest are under \"See all\"."),
+                value_min     = LIST_ROWS_MIN,
+                value_max     = LIST_ROWS_MAX,
+                value_step    = 1,
+                default_value = (spec.list_layout and spec.list_layout.rows) or LIST_ROWS_DEF,
+                separator     = true,
+                refresh       = refresh,
+            }
         end
 
         -- Size / Appearance / Progress and Badges are grouped into their
@@ -1860,7 +2011,7 @@ function GridRenderer.makeModule(spec)
             -- per page in mosaic mode": Columns + Rows in the same dialog,
             -- one Apply — instead of two separate SpinWidgets.
             size_group[#size_group + 1] = Config.makeDoubleStepperItem{
-                text_func = function() return _lc("Grid size") end,
+                text_func = function() return _lc("Grid Size") end,
                 value_func = function()
                     return T(_lc("%1 × %2"),
                               GridRenderer.getGridCols(pfx, id, spec.default_cols or spec.max_items),
@@ -1871,7 +2022,7 @@ function GridRenderer.makeModule(spec)
                               GridRenderer.getGridCols(pfx, id, spec.default_cols or spec.max_items),
                               GridRenderer.getGridRows(pfx, id, spec.default_rows))
                 end,
-                title     = _lc("Grid size"),
+                title     = _lc("Grid Size"),
                 left = {
                     text          = _lc("Columns"),
                     get           = function() return GridRenderer.getGridCols(pfx, id, spec.default_cols or spec.max_items) end,

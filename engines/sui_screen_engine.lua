@@ -1889,7 +1889,7 @@ function ScreenWidget:_buildCtx()
         -- "reading_stats_items" setting (nil/{} on a fresh install).
         local rs_items = mod_rs.getItems and mod_rs.getItems(self._pfx) or {}
         for _, id in ipairs(rs_items) do
-            if id == "total_books" then needs_books = true; break end
+            if id == "total_books" or id == "year_books" then needs_books = true; break end
         end
     end
 

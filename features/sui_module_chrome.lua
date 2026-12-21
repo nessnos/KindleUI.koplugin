@@ -24,7 +24,8 @@ local _ = require("infra/sui_i18n").translate
 -- (e.g. quick_actions_row_a1b2c3, spacer_row_...).
 function M.skipsModuleChrome(id)
     if not id or id == "" then return false end
-    if id == "reading_stats" then return true end
+    -- KindleUI: Reading Stats now uses the normal Frame / Background
+    -- like every other module (its own tile backgrounds are gone).
     if id:find("^quick_actions_row", 1, false) then return true end
     if id:find("^spacer_row", 1, false) then return true end
     return false

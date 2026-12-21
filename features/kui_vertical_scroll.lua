@@ -671,7 +671,7 @@ end
 --- own settings).
 function M.menuItem()
     return {
-        text = _("Vertical scrolling library"),
+        text = _("Vertical Scrolling Library"),
         help_text = _("Browse the library as vertically scrolling pages instead of horizontal swipe/arrows: swipe up/down to turn pages, or use the scrollbar and arrows on the right edge of the screen."),
         checked_func = function() return isEnabled() end,
         callback = function() M.setEnabled(not isEnabled()) end,

@@ -215,7 +215,7 @@ function M.showHoldDialog(fc, item, extra_buttons)
         end,
     }}
     buttons[#buttons + 1] = {{
-        text = _("Manage collections"),
+        text = _("Manage Collections"),
         callback = function()
             UIManager:close(dialog)
             if fm and fm.collections then M.showStockList(fm.collections) end

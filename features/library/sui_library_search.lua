@@ -201,7 +201,7 @@ function LibrarySearch.show()
         end
     end
     search_dialog = InputDialog:new{
-        title = _("Search library"),
+        title = _("Search Library"),
         buttons = {
             {
                 { text = _("Cancel"), id = "close", callback = function() UIManager:close(search_dialog) end },
