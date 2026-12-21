@@ -241,6 +241,9 @@ local function libraryBooks()
     return out
 end
 
+-- Shared with the Reading Log's "a book on this Kindle" picker.
+M.libraryBooks = libraryBooks
+
 function M.showPicker(key)
     local Menu = require("ui/widget/menu")
     local ffiUtil = require("ffi/util")
@@ -463,6 +466,9 @@ end
 local function drawTick(bb, bx, by, box)
     if not drawTickSVG(bb, bx, by, box) then drawTickPixels(bb, bx, by, box) end
 end
+-- shared with engines/kui_list.lua (same check mark in every list)
+M._drawTick = drawTick
+M.bookStatus = bookStatus
 
 local ListWidget = Widget:extend{ width = 0, height = 0 }
 
@@ -617,7 +623,7 @@ local function showBookDialog(key, item, open_fn)
                 M.remove(key, item.fp)
                 refreshHome()
             end }},
-            {{ text = _("Edit the list…"), callback = function()
+            {{ text = _("Edit the List…"), callback = function()
                 UIManager:close(dialog)
                 M.showPicker(key)
             end }},
@@ -687,7 +693,7 @@ function M.getMenuItems(ctx_menu)
             callback = function() M.showPicker((keyOffset(1))) end,
         },
         {
-            text = _lc("Carry over unread books from last month"),
+            text = _lc("Carry Over Unread Books from Last Month"),
             keep_menu_open = true,
             callback = function()
                 local n, prev = M.carryOver(M.currentKey())
@@ -696,10 +702,10 @@ function M.getMenuItems(ctx_menu)
             end,
         },
         Config.makeStepperItem{
-            text_func     = function() return _lc("Books shown") end,
+            text_func     = function() return _lc("Books Shown") end,
             get           = function() return maxRows(pfx) end,
             set           = function(v) SUISettings:saveSetting(pfx .. SETTING_ROWS, v) end,
-            title         = _lc("Books shown"),
+            title         = _lc("Books Shown"),
             info          = _lc("How many books of the list the module shows."),
             value_min     = ROWS_MIN,
             value_max     = ROWS_MAX,
@@ -708,7 +714,7 @@ function M.getMenuItems(ctx_menu)
             refresh       = ctx_menu.refresh,
         },
         {
-            text           = _lc("Show covers"),
+            text           = _lc("Show Covers"),
             checked_func   = function() return showCovers(pfx) end,
             keep_menu_open = true,
             callback       = function()

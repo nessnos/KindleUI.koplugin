@@ -535,10 +535,11 @@ local function _buildRingWidget(diameter, fraction, thickness, fg_color)
             return
         end
 
-        -- Flat: opaque track (COLOR.track) then progress arc (COLOR.gray),
-        -- same pair UI.progressBar uses for style "flat".
-        local track_c = SUIStyle.COLOR.track
-        local fill_c  = SUIStyle.COLOR.gray
+        -- KindleUI: heatmap palette — the light grey of an empty heatmap
+        -- day for the track, black (the darkest heatmap level, same as the
+        -- rounded progress bars) for the progress arc. Ends are rounded.
+        local track_c = Blitbuffer.gray(0.12)
+        local fill_c  = SUIStyle.COLOR.text_primary
         -- Full ring track (fraction 0, track_cov 1 → solid stroke).
         local paint_track = function(_w, tmp_bb)
             AAPaint.paintRingProgress(tmp_bb, cx, cy, r, t, 0, 0, 0, d - 1, d - 1, 1.0)

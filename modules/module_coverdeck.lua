@@ -142,7 +142,7 @@ local COLLECTION_PREFIX = "collection:"
 
 local _ELEM_DEFAULT_ORDER = { "percent", "book_days", "book_time", "book_remaining" }
 local _ELEM_LABELS = {
-    percent        = _("Percentage read"),
+    percent        = _("Percentage Read"),
     book_days      = _("Days of reading"),
     book_time      = _("Time read"),
     book_remaining = _("Time remaining"),
@@ -1588,7 +1588,7 @@ function M.getMenuItems(ctx_menu)
                 end,
             },
             {
-                text           = _lc("On side covers too"),
+                text           = _lc("On Side Covers Too"),
                 enabled_func   = function() return showProgressBadge(pfx) end,
                 checked_func   = function() return showProgressBadgeOnPeeks(pfx) end,
                 keep_menu_open = true,
@@ -1620,7 +1620,7 @@ function M.getMenuItems(ctx_menu)
         }
     end
     menu[#menu+1] = {
-        text           = _lc("Show finished books"),
+        text           = _lc("Show Finished Books"),
         checked_func   = function() return showFinished(pfx) end,
         keep_menu_open = true,
         callback       = function()

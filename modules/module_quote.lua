@@ -1124,6 +1124,16 @@ M.default_on  = false
 
 M.getCountLabel = nil
 
+-- KindleUI: the highlight pool, shared with Highlight of the Day
+-- (modules/module_highlight.lua). Entries: { text, title, authors,
+-- filepath, pos0, page }.
+function M.getHighlightPool() return getPool() end
+-- and the quotes: built-in (modules/quotes.lua) and your own files in
+-- <settings>/simpleui/sui_quotes/. Entries: { q = text, a = author, b = book }.
+M.loadQuotes           = function() return loadQuotes() end
+M.loadCustomQuotes     = function(name) return loadCustomQuotes(name) end
+M.listCustomQuoteFiles = function() return listCustomQuoteFiles() end
+
 
 
 function M.invalidateCache()

@@ -45,13 +45,32 @@ local recent_module = GridRenderer.makeModule{
 
     progress_style = { default = "bar_text" },
 
+    -- KindleUI: the Monthly TBR look by default (Layout → Covers for the
+    -- cover row).
+    list_layout = { default = "list", rows = 4 },
+    sub_label = function(_ctx, fps)
+        local N_ = require("infra/sui_i18n").ngettext
+        return string.format(N_("%d book opened lately", "%d books opened lately", #fps), #fps)
+    end,
+    list_see_all = function(_ctx, _fps)
+        -- KOReader's own History, which has every book
+        local FM = package.loaded["apps/filemanager/filemanager"]
+        local fm = FM and FM.instance
+        if fm and fm.history and fm.history.onShowHist then
+            fm.history:onShowHist()
+        else
+            local KL = require("engines/kui_list")
+            KL.showBookMenu(_("Recent Books"), _fps, _ctx)
+        end
+    end,
+
     -- Off by default (unchanged look for existing users) — see
     -- GridRenderer.applyBadges' doc comment. All three available for the
     -- user to turn on, same as Flat Library/Featured Collection.
     badges = { pages = "off", series = "off", new = "off" },
 
     extra_settings = {
-        { key = "show_finished", label = _("Show finished books"), default = false },
+        { key = "show_finished", label = _("Show Finished Books"), default = false },
     },
 
     -- Only listed when Currently Reading is enabled on this screen.

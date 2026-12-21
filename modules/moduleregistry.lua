@@ -64,10 +64,14 @@ local SUISettings = require("infra/sui_store")
 
 local MODULES = {
     { require_mod = "modules/module_clock"         },
-    { require_mod = "modules/module_quote"         },
+    -- KindleUI: Quote of the Day is now part of Highlight of the Day
+    -- (module_quote.lua stays as the quotes / highlights data library).
+    { require_mod = "modules/module_highlight"     },   -- KindleUI
     { require_mod = "modules/module_currently"     },
+    { require_mod = "modules/module_also_reading"  },   -- KindleUI
     { require_mod = "modules/module_recent"        },
     { require_mod = "modules/module_new_books"      },
+    { require_mod = "modules/module_discover"       },   -- KindleUI
     { require_mod = "modules/module_tbr"            },   -- also the TBR data/API layer
     { require_mod = "modules/module_coverdeck"      },
     { require_mod = "modules/module_collections"   },
@@ -84,6 +88,7 @@ local MODULES = {
     { require_mod = "modules/module_bookshelf"      },   -- KindleUI
     { require_mod = "modules/module_reading_goals" },
     { require_mod = "modules/module_reading_stats" },
+    { require_mod = "modules/module_this_week"     },   -- KindleUI
     { require_mod = "modules/module_heatmap"       },
     { require_mod = "modules/module_quick_actions" },
     { require_mod = "modules/module_action_list"   },
@@ -208,6 +213,13 @@ end
 
 local function _load()
     if _loaded then return end
+    -- KindleUI: one-time moves of placed modules (Quote → Highlight of the
+    -- Day, Your Library → Reading Stats) before anything reads the layout.
+    local ok_mig, Mig = pcall(require, "infra/kui_migrations")
+    if ok_mig and Mig and Mig.run then
+        local ok_run, err = pcall(Mig.run)
+        if not ok_run then logger.warn("kindleui: migrations failed: " .. tostring(err)) end
+    end
     _loaded = {}
     _by_id  = {}
     local placed = _placedInstanceIds()

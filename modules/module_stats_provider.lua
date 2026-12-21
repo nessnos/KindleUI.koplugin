@@ -333,6 +333,11 @@ end
 -- book's md5 is recorded while scanning ReadHistory so the merge can skip
 -- any book already counted from a live sidecar (a book deleted and then
 -- re-added takes the live entry, not the preserved one).
+-- KindleUI: cached library walk for the all-time count (see below).
+local _lib_finished = nil
+
+function SP.invalidateFinishedCache() _lib_finished = nil end
+
 local function countMarkedReadBoth(year_str)
     local books_year, books_total = 0, 0
 
@@ -354,6 +359,9 @@ local function countMarkedReadBoth(year_str)
     local DeletedBooks  = ok_SS and SUIStore and SUIStore.DeletedBooks
     local merge_deleted = DeletedBooks and DeletedBooks.isEnabled()
     local counted_md5s  = merge_deleted and {} or nil
+    -- KindleUI: files already looked at, so the library walk below doesn't
+    -- count a book twice.
+    local seen_fps, seen_md5 = {}, {}
 
     local limit = math.min(#ReadHistory.hist, _MAX_HIST)
     for i = 1, limit do
@@ -370,6 +378,8 @@ local function countMarkedReadBoth(year_str)
             end
 
             if counted_md5s and md5 then counted_md5s[md5] = true end
+            seen_fps[fp] = true
+            if md5 then seen_md5[md5] = true end
 
             if type(summary) == "table" and summary.status == "complete" and not summary.exclude_from_goals then
                 books_total = books_total + 1
@@ -379,6 +389,52 @@ local function countMarkedReadBoth(year_str)
             end
         end
     end
+
+    -- KindleUI: all-time "books finished" counts EVERY book on the device
+    -- marked Finished — also books never opened here, or past the last
+    -- _MAX_HIST history entries, and books with no finish date (marked
+    -- Finished by hand for books read elsewhere). books_year still needs a
+    -- finish date in this year, so it is unchanged.
+    --
+    -- The library walk is cached (_lib_finished): the list of finished books
+    -- found there. It is redone only when a book's status changes
+    -- (SP.invalidateFinishedCache, called on every status change), when the
+    -- number of books in the library changes, or on "Update Stats Now".
+    pcall(function()
+        local ok_scan, LibraryScan = pcall(require, "engines/sui_library_scan")
+        if not (ok_scan and LibraryScan) then return end
+        local home = LibraryScan.resolveHomeDir()
+        if not home then return end
+        local files = LibraryScan.getFileList(home) or {}
+        local lib = _lib_finished
+        if not (lib and lib.home == home and lib.nfiles == #files) then
+            lib = { home = home, nfiles = #files, books = {} }
+            for _i, fp in ipairs(files) do
+                local summary, md5
+                local cached = SH and SH._cacheGet and SH._cacheGet(fp)
+                if cached then
+                    summary = cached.summary
+                    md5     = cached.partial_md5_checksum
+                elseif DocSettings:hasSidecarFile(fp) then
+                    local _pct
+                    summary, _pct, md5 = _openAndCacheSidecar(fp, DocSettings, SH)
+                end
+                if type(summary) == "table" and summary.status == "complete" and not summary.exclude_from_goals then
+                    lib.books[#lib.books + 1] = { fp = fp, md5 = md5 }
+                end
+            end
+            _lib_finished = lib
+        end
+        -- add the ones not already counted from the reading history
+        for _i, b in ipairs(lib.books) do
+            if not seen_fps[b.fp] and not (b.md5 and seen_md5[b.md5]) then
+                seen_fps[b.fp] = true
+                if b.md5 then seen_md5[b.md5] = true end
+                books_total = books_total + 1
+                if counted_md5s and b.md5 then counted_md5s[b.md5] = true end
+            end
+        end
+    end)
 
     if merge_deleted then
         local deleted   = DeletedBooks.getAll()

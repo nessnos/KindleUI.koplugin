@@ -445,7 +445,7 @@ function M.getMenuItems(ctx_menu)
             refresh       = ctx_menu.refresh,
         },
         {
-            text = _lc("Week starts on"),
+            text = _lc("Week Starts On"),
             sub_item_table = {
                 {
                     text = _lc("Monday"), radio = true, keep_menu_open = true,
@@ -460,7 +460,7 @@ function M.getMenuItems(ctx_menu)
             },
         },
         {
-            text           = _lc("Show reading time per day"),
+            text           = _lc("Show Reading Time per Day"),
             checked_func   = function() return showTime(pfx) end,
             keep_menu_open = true,
             callback       = function()

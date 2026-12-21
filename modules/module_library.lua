@@ -270,7 +270,7 @@ local function extraMenuItemsBefore(ctx_menu)
     -- is the active mode — re-rolls the persisted order without having to
     -- leave and re-enter the Random mode.
     items[#items + 1] = {
-        text           = _lc("Shuffle now"),
+        text           = _lc("Shuffle Now"),
         separator      = true,
         enabled_func   = function() return getSortMode(pfx) == "shuffle" end,
         keep_menu_open = true,
@@ -295,6 +295,11 @@ local mod = GridRenderer.makeModule{
     is_book_mod = true,   -- surgical repaint on swipe between pages; suppresses the generic empty-state
     max_items   = MAX_ITEMS,
     paged       = true,   -- the whole library, almost certainly more than one page
+    list_layout = { default = "covers", rows = 5 },  -- KindleUI: Layout → List
+    sub_label   = function(_ctx, fps)
+        local N_ = require("infra/sui_i18n").ngettext
+        return string.format(N_("%d book in your library", "%d books in your library", #fps), #fps)
+    end,
 
     getFileList = function(ctx) return getFileList(ctx) end,
 
@@ -342,7 +347,7 @@ local mod = GridRenderer.makeModule{
     badges = { pages = "off", series = "off", new = "off" },
 
     extra_settings = {
-        { key = "show_finished", label = _("Show finished books"), default = SHOW_FINISHED_DEFAULT },
+        { key = "show_finished", label = _("Show Finished Books"), default = SHOW_FINISHED_DEFAULT },
     },
 
     extra_menu_items_before = extraMenuItemsBefore,

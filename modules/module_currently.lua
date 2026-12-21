@@ -326,7 +326,7 @@ local _ELEM_LABELS = {
     series         = _("Series"),
     description    = _("Description"),
     progress       = _("Progress bar"),
-    percent        = _("Percentage read"),
+    percent        = _("Percentage Read"),
     book_days      = _("Days of reading"),
     book_time      = _("Time read"),
     book_remaining = _("Time remaining"),
@@ -404,6 +404,33 @@ M.enabled_key = "currently_enabled"
 M.default_on  = true
 M.has_covers  = true   -- activates e-ink dithering and cover poll
 M.is_book_mod = true   -- suppresses empty-state when active
+
+-- KindleUI: grey line under the title, like the Monthly TBR's "3 of 5
+-- read": when you last read the book ("Last read today", "… 3 days ago").
+function M.label_sub_func(ctx)
+    local fp = ctx and ctx.current_fp
+    if not fp then return nil end
+    local ok, RH = pcall(require, "readhistory")
+    if not (ok and RH and RH.hist) then return nil end
+    local t
+    for i = 1, math.min(#RH.hist, 50) do
+        local e = RH.hist[i]
+        if e and e.file == fp then t = e.time; break end
+    end
+    if not t then return nil end
+    local function dayOf(ts)
+        local d = os.date("*t", ts)
+        return os.time{ year = d.year, month = d.month, day = d.day, hour = 12 }
+    end
+    local days = math.floor((dayOf(os.time()) - dayOf(t)) / 86400 + 0.5)
+    local N_ = require("infra/sui_i18n").ngettext
+    if days <= 0 then return _("Last read today") end
+    if days == 1 then return _("Last read yesterday") end
+    if days < 30 then
+        return string.format(N_("Last read %d day ago", "Last read %d days ago", days), days)
+    end
+    return string.format(_("Last read on %s"), os.date("%d %b %Y", t))
+end
 
 
 -- ---------------------------------------------------------------------------
@@ -1683,7 +1710,7 @@ function M.getMenuItems(ctx_menu)
         toggle_item("Days of reading", "book_days"),
         toggle_item("Description",     "description"),
         {
-            text_func      = function() return _lc("Percentage read") end,
+            text_func      = function() return _lc("Percentage Read") end,
             -- Greyed out when with_pct bar style is active (percentage is already in the bar).
             enabled_func   = function() return getBarStyle(pfx) == "simple" end,
             checked_func   = function() return _showElem(pfx, "percent") end,
@@ -2045,7 +2072,7 @@ function M.getMenuItems(ctx_menu)
             text_func      = function() return _lc("Progress and Stats") end,
             sub_item_table = {
                 {
-                    text = _lc("Progress bar style"),
+                    text = _lc("Progress Bar Style"),
                     sub_item_table = {
                         _makeStyleRadioItem(_lc("Simple"), pfx .. BAR_STYLE_KEY, "simple",
                             function() return getBarStyle(pfx) end, refresh),
@@ -2054,7 +2081,7 @@ function M.getMenuItems(ctx_menu)
                     },
                 },
                 {
-                    text = _lc("Stats layout"),
+                    text = _lc("Stats Layout"),
                     sub_item_table = {
                         _makeStyleRadioItem(_lc("Default"), pfx .. STATS_STYLE_KEY, "default",
                             function() return getStatsStyle(pfx) end, refresh),
@@ -2103,7 +2130,7 @@ function M.getMenuItems(ctx_menu)
     }
 
     local cover_entry = {
-        text           = _lc("Show cover"),
+        text           = _lc("Show Cover"),
         help_text      = _lc("Switch off to show only the book's details (title, author, progress…), without its cover."),
         checked_func   = function() return _showCover(pfx) end,
         keep_menu_open = true,

@@ -314,8 +314,8 @@ function M.build(w, ctx)
         local RL = Log()
         if e and RL then
             RL.showEntryDialog(e, open_fn)
-        elseif RL and #(sw.L.spines) == 0 then
-            RL.showEditDialog(nil)
+        elseif RL then
+            RL.showAddChooser()
         end
         return true
     end
@@ -358,7 +358,7 @@ function M.getMenuItems(ctx_menu)
             refresh      = ctx_menu.refresh,
         },
         {
-            text           = _lc("Show titles on spines"),
+            text           = _lc("Show Titles on Spines"),
             checked_func   = function() return showTitles(pfx) end,
             keep_menu_open = true,
             callback       = function()
@@ -367,8 +367,8 @@ function M.getMenuItems(ctx_menu)
             end,
         },
         {
-            text = _lc("Add a finished book…"),
-            callback = function() local RL = Log(); if RL then RL.showEditDialog(nil) end end,
+            text = _lc("Add a Finished Book…"),
+            callback = function() local RL = Log(); if RL then RL.showAddChooser() end end,
         },
         {
             text = _lc("Open the Reading Log…"),

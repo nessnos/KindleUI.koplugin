@@ -1,5 +1,14 @@
 -- module_reading_stats.lua — KindleUI
--- Reading Stats module: row of stat cards (today, averages, totals, streak).
+-- Reading Stats module: a row of soft rounded tiles (today, averages,
+-- totals, streak), drawn like the Reading Heatmap.
+--
+-- KindleUI: one look — big bold numbers with grey captions split by thin
+-- rules, under an "At a Glance" title, like the Monthly TBR (engines/
+-- kui_list.lua's tiles). The card around it, if any, is the module's own
+-- Frame / Background Opacity (Appearance), like every other module — the
+-- old rounded "soft" tiles and their Tile Opacity are gone. Also holds the
+-- library numbers (books, authors, series, free space), which used to be
+-- the "Your Library" module.
 
 local Blitbuffer      = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -26,6 +35,8 @@ local UI      = require("infra/sui_core")
 local SUISettings = require("infra/sui_store")
 local SUIStyle    = require("features/sui_style")
 local StreakFreeze = require("infra/sui_streak")
+local KL           = require("engines/kui_list")
+local LibStats     = require("engines/kui_library_stats")
 local CLR_TEXT_SUB = UI.CLR_TEXT_SUB
 local PAD     = UI.PAD
 local MOD_GAP = UI.MOD_GAP
@@ -69,54 +80,12 @@ local function _clampFs(v, lo, hi)
     return math.max(lo, math.min(hi, math.floor(v)))
 end
 
-local SETTING_TYPE     = "reading_stats_type"            -- style: soft / cards / flat / list
-local SETTING_ALIGN    = "reading_stats_align"
-local SETTING_CARD_STR = "reading_stats_card_strength"   -- 0–100 fill opacity
-
-local function getType(pfx)
-    -- KindleUI: "soft" (the heatmap-style tiles) is the default look.
-    local t = SUISettings:readSetting(pfx .. SETTING_TYPE) or "soft"
-    -- Legacy alias folded into cards + strength 0.
-    if t == "cards_transparent" then return "cards" end
-    return t
-end
-
-local function getAlign(pfx)
-    local v = SUISettings:readSetting(pfx .. SETTING_ALIGN)
-    if v == "left" or v == "right" or v == "center" then return v end
-    return "center"
-end
-
-local function getCardStrength(pfx)
-    local WP = require("features/sui_wallpaper")
-    local v = WP.readBackdropStrength(pfx .. SETTING_CARD_STR)
-    if v ~= nil then return v end
-    -- Migrate legacy transparent style.
-    if SUISettings:readSetting(pfx .. SETTING_TYPE) == "cards_transparent" then
-        return 0
-    end
-    return 100
-end
-
-local function setCardStrength(pfx, n)
-    require("features/sui_wallpaper").saveBackdropStrength(pfx .. SETTING_CARD_STR, n)
-end
-
 local function _getItems(pfx)
     local saved = SUISettings:readSetting((pfx or "simpleui_hs_") .. "reading_stats_items")
     if type(saved) ~= "table" or #saved == 0 then return { "total_books", "today_time", "streak" } end
     return saved
 end
 
-local function alignLabel(align)
-    if align == "left"  then return _("Left")  end
-    if align == "right" then return _("Right") end
-    return _("Center")
-end
-
--- ---------------------------------------------------------------------------
--- Stat map
--- ---------------------------------------------------------------------------
 local function fmtTime(secs)
     secs = math.floor(secs or 0)
     if secs <= 0 then return "0m" end
@@ -149,10 +118,22 @@ local STAT_MAP = {
     status_unread    = { display_label = _("Status — Unread"),    value = function(s) return tostring(s.status_unread) end,    label = _("unread") },
     status_reading   = { display_label = _("Status — Reading"),   value = function(s) return tostring(s.status_reading) end,   label = _("in progress") },
     status_abandoned = { display_label = _("Status — Abandoned"), value = function(s) return tostring(s.status_abandoned) end, label = _("abandoned") },
+    -- KindleUI: this year, and the library (formerly "Your Library")
+    year_books  = { display_label = _("This year — Books"), value = function(s) return tostring(s.year_books or 0) end,
+                    label_fn = function(s) return string.format(_("finished in %s"), os.date("%Y")) end },
+    lib_books   = { display_label = _("Library — Books"),   value = function(s) return LibStats.fmtCount(s.lib_books) end,
+                    label_fn = function(s) return N_("book", "books", s.lib_books or 0) end },
+    lib_authors = { display_label = _("Library — Authors"), value = function(s) return LibStats.fmtCount(s.lib_authors) end,
+                    label_fn = function(s) return N_("author", "authors", s.lib_authors or 0) end },
+    lib_series  = { display_label = _("Library — Series"),  value = function(s) return LibStats.fmtCount(s.lib_series) end,
+                    label_fn = function(s) return N_("series", "series", s.lib_series or 0) end },
+    lib_free    = { display_label = _("Library — Free Space"), value = function(s) return s.lib_free or "—" end,
+                    label = _("free") },
 }
 
 local STAT_POOL = { "today_time","today_pages","week_time","week_pages","avg_time","avg_pages","month_time","month_pages","total_time","total_books","streak",
-                     "status_unread","status_reading","status_abandoned" }
+                     "status_unread","status_reading","status_abandoned",
+                     "year_books","lib_books","lib_authors","lib_series","lib_free" }
 
 -- Stat ids backed by SP.getStatusCounts() (a whole-library filesystem walk)
 -- instead of the DB/ReadHistory-backed fields above. Kept as its own set so
@@ -186,6 +167,7 @@ local STAT_CHANGED_CAT = {
     total_time  = "timeseries",
     streak      = "streak",
     total_books = "books",
+    year_books  = "books",
 }
 
 -- Pre-sort the pool alphabetically by display label — done once at module load,
@@ -200,315 +182,12 @@ table.sort(_sorted_pool, function(a, b) return a.label:lower() < b.label:lower()
 -- Stat widget builders
 -- ---------------------------------------------------------------------------
 
--- Streak value widget: icon (dark grey) + space + number (black), side by side.
--- To change icon colour: edit SUIStyle.COLOR.gray_strong.
--- To change spacing:     edit _STREAK_ICON_GAP.
-local _STREAK_ICON     = ""            -- U+F490 Nerd Fonts flame
-local _STREAK_ICON_GAP = 6                   -- pixels between icon and number
-
-local function makeStreakValWidget(val_str, d, clr_blk)
-    return HorizontalGroup:new{ align = "center",
-        UI.makeColoredText{
-            text    = _STREAK_ICON,
-            face    = d.face_val,
-            fgcolor = SUIStyle.COLOR.gray_strong,
-        },
-        HorizontalSpan:new{ width = _STREAK_ICON_GAP },
-        UI.makeColoredText{
-            text    = val_str,
-            face    = d.face_val,
-            bold    = true,
-            fgcolor = clr_blk or SUIStyle.COLOR.text_primary,
-        },
-    }
-end
-
-local function _buildCardInner(stat_id, stats, d, align, clr_blk, clr_sub, max_w)
-    local entry = STAT_MAP[stat_id]
-    if not entry then return VerticalGroup:new{} end
-    local val_str = entry.value(stats)
-    local lbl_str = entry.label_fn and entry.label_fn(stats) or entry.label
-    local actual_max_w = max_w and math.max(1, max_w - Screen:scaleBySize(8)) or nil
-    return VerticalGroup:new{ align = align,
-        stat_id == "streak" and stats.streak >= 5
-            and makeStreakValWidget(val_str, d, clr_blk)
-            or  UI.makeColoredText{ 
-                    text = val_str, 
-                    face = d.face_val, 
-                    bold = true, 
-                    fgcolor = clr_blk,
-                    max_width = actual_max_w,
-                    truncate_with_ellipsis = true
-                },
-        UI.makeColoredText{
-            text    = lbl_str,
-            face    = d.face_lbl,
-            fgcolor = clr_sub,
-            max_width = actual_max_w,
-            truncate_with_ellipsis = true,
-        },
-    }
-end
-
--- Fill layer for stat cards: strength 0–100 via shared backdrop painter.
--- Fill + optional border in a single widget, both driven by the shared
--- wallpaper backdrop painter so their rounded corners always match exactly
--- (mixing this fill with a native FrameContainer border, which rounds
--- corners with a different algorithm, leaves a sliver of wallpaper showing
--- through at the corners).
-local CardFill = Widget:extend{
-    width = 0,
-    height = 0,
-    strength = 100,
-    radius = 0,
-    color = nil,
-    show_frame = false,
-}
-
-function CardFill:getSize()
-    return Geom:new{ w = self.width, h = self.height }
-end
-
-function CardFill:paintTo(bb, x, y)
-    if self.width <= 0 or self.height <= 0 then return end
-    local ok, WP = pcall(require, "features/sui_wallpaper")
-    if not (ok and WP) then return end
-    if self.strength > 0 and WP.paintBackdrop then
-        WP.paintBackdrop(bb, x, y, self.width, self.height, self.strength, self.radius, self.color)
-    end
-    if self.show_frame and WP.paintFrame then
-        WP.paintFrame(bb, x, y, self.width, self.height, SUIStyle.BORDER_SZ, self.radius, SUIStyle.COLOR.gray)
-    end
-end
-
--- Cards mode: optional border + strength-based fill.
--- Flat mode: no border, surface_flat fill at the same strength.
--- `d` is the scaled-dims table produced once per M.build() call.
-local function buildStatCardWidget(card_w, stat_id, stats, d, align, colors, strength, flat)
-    local clr_blk = colors and colors.blk or SUIStyle.COLOR.text_primary
-    local clr_sub = colors and colors.sub or CLR_TEXT_SUB
-    local cc = CenterContainer:new{
-        dimen = Geom:new{ w = card_w, h = d.card_h },
-        _buildCardInner(stat_id, stats, d, align, clr_blk, clr_sub, card_w),
-    }
-    local fill_color = flat and SUIStyle.COLOR.surface_flat or SUIStyle.COLOR.surface
-    local fc = FrameContainer:new{
-        dimen      = Geom:new{ w = card_w, h = d.card_h },
-        bordersize = 0,
-        background = nil,
-        padding    = 0,
-        cc,
-    }
-    local fill = CardFill:new{
-        width = card_w,
-        height = d.card_h,
-        strength = strength or 100,
-        radius = d.corner_r,
-        color = fill_color,
-        show_frame = not flat,
-        dimen = Geom:new{ w = card_w, h = d.card_h },
-    }
-    local card = OverlapGroup:new{
-        dimen = Geom:new{ w = card_w, h = d.card_h },
-        fill,
-        fc,
-    }
-    local update_fn = function(new_stats)
-        cc[1] = _buildCardInner(stat_id, new_stats, d, align, clr_blk, clr_sub, card_w)
-    end
-    return card, update_fn
-end
-
-local function buildStatFlatWidget(card_w, stat_id, stats, d, align, colors, strength)
-    return buildStatCardWidget(card_w, stat_id, stats, d, align, colors, strength, true)
-end
-local function buildStatListCell(cell_w, stat_id, stats, show_sep, d, align, colors)
-    local clr_blk = colors and colors.blk or SUIStyle.COLOR.text_primary
-    local clr_sub = colors and colors.sub or CLR_TEXT_SUB
-
-    local cc = CenterContainer:new{
-        dimen = Geom:new{ w = cell_w, h = d.card_h },
-        _buildCardInner(stat_id, stats, d, align, clr_blk, clr_sub, cell_w),
-    }
-    local card = FrameContainer:new{
-        dimen      = Geom:new{ w = cell_w, h = d.card_h },
-        bordersize = 0,
-        padding    = 0,
-        cc,
-    }
-
-    local og = OverlapGroup:new{
-        dimen = Geom:new{ w = cell_w, h = d.card_h },
-        card,
-    }
-    if show_sep then
-        local sep = LineWidget:new{
-            dimen      = Geom:new{ w = d.sep_w, h = d.card_h },
-            background = SUIStyle.COLOR.gray,
-        }
-        sep.overlap_offset = { cell_w - d.sep_w, 0 }
-        og[#og+1] = sep
-    end
-    local update_fn = function(new_stats)
-        cc[1] = _buildCardInner(stat_id, new_stats, d, align, clr_blk, clr_sub, cell_w)
-    end
-    return og, update_fn
-end
-
 -- ---------------------------------------------------------------------------
 -- KindleUI: "Soft" style — tiles drawn like the Reading Heatmap / Calendar:
 -- a soft grey rounded tile with no border, the number big and bold, a grey
 -- caption under it and, on the streak and "this week" tiles, a row of
 -- seven rounded squares for Monday → Sunday shaded like the heatmap.
 -- ---------------------------------------------------------------------------
-local STRIP_IDS = { streak = true, week_time = true, week_pages = true }
-
-local function _weekStrip(conn)
-    local ok_hd, HD = pcall(require, "engines/sui_heatmap_data")
-    local ok_hw, HW = pcall(require, "engines/sui_heatmap_widgets")
-    if not (ok_hd and ok_hw) then return nil end
-    local now = os.time()
-    local t   = os.date("*t", now)
-    local wd  = (t.wday + 5) % 7                      -- 0 = Monday
-    local mon = os.time{ year = t.year, month = t.month, day = t.day - wd, hour = 12 }
-    local ok, data = pcall(HD.getDailyReadingData, mon, now, conn)
-    if not ok or type(data) ~= "table" then data = {} end
-    local secs, max_s = {}, 0
-    for i = 0, 6 do
-        local s = data[os.date("%Y-%m-%d", mon + i * 86400)] or 0
-        secs[i] = s
-        if s > max_s then max_s = s end
-    end
-    local strip = {}
-    for i = 0, 6 do
-        strip[i + 1] = {
-            level  = HW.classify(secs[i], max_s),
-            today  = (i == wd),
-            future = (i > wd),
-            color  = HW.levelColor(HW.classify(secs[i], max_s)),
-        }
-    end
-    return strip
-end
-
-local SoftTile = Widget:extend{
-    width = 0, height = 0, stat_id = nil, stats = nil, d = nil,
-    align = "left", strength = 100, strip = nil,
-}
-
-function SoftTile:getSize() return Geom:new{ w = self.width, h = self.height } end
-
-function SoftTile:_freeTexts()
-    if self._val then self._val:free(); self._val = nil end
-    if self._lbl then self._lbl:free(); self._lbl = nil end
-end
-
-function SoftTile:init()
-    self.dimen = Geom:new{ w = self.width, h = self.height }
-    self:setStats(self.stats, self.strip)
-end
-
-function SoftTile:setStats(stats, strip)
-    self:_freeTexts()
-    self.stats = stats
-    if strip ~= nil then self.strip = strip end
-    local entry = STAT_MAP[self.stat_id]
-    if not entry then return end
-    local d   = self.d
-    local pad = math.max(Screen:scaleBySize(8), math.floor(self.height * 0.12))
-    self._pad = pad
-    local max_w = math.max(1, self.width - 2 * pad)
-    local has_strip = STRIP_IDS[self.stat_id] and self.strip ~= nil
-    -- leave room for the strip: the number shrinks a little on those tiles
-    local val_fs = has_strip and math.min(d.val_fs, math.floor(self.height * 0.30)) or d.val_fs
-    self._val = TextWidget:new{
-        text = entry.value(stats), face = Font:getFace(SUIStyle.FACE_BOLD or SUIStyle.FACE_REGULAR, math.max(8, val_fs)),
-        bold = true, fgcolor = SUIStyle.COLOR.text_primary,
-        max_width = max_w, truncate_with_ellipsis = true,
-    }
-    self._lbl = TextWidget:new{
-        text = entry.label_fn and entry.label_fn(stats) or entry.label,
-        face = d.face_lbl, fgcolor = SUIStyle.COLOR.text_secondary,
-        max_width = max_w, truncate_with_ellipsis = true,
-    }
-    self._has_strip = has_strip
-end
-
-function SoftTile:_alignX(x, w)
-    local pad = self._pad
-    if self.align == "right"  then return x + self.width - pad - w end
-    if self.align == "center" then return x + math.floor((self.width - w) / 2) end
-    return x + pad
-end
-
-function SoftTile:paintTo(bb, x, y)
-    self.dimen = Geom:new{ x = x, y = y, w = self.width, h = self.height }
-    local r = self.d.corner_r
-    local ok, WP = pcall(require, "features/sui_wallpaper")
-    if ok and WP and WP.paintBackdrop then
-        if self.strength > 0 then
-            WP.paintBackdrop(bb, x, y, self.width, self.height, self.strength, r, SUIStyle.COLOR.surface_flat)
-        end
-    else
-        bb:paintRoundedRect(x, y, self.width, self.height, SUIStyle.COLOR.surface_flat, r)
-    end
-    if not self._val then return end
-
-    local pad   = self._pad
-    local vsz   = self._val:getSize()
-    local lsz   = self._lbl:getSize()
-    local sq, sgap, strip_w = 0, 0, 0
-    if self._has_strip then
-        local avail = self.width - 2 * pad
-        sgap = math.max(2, Screen:scaleBySize(3))
-        sq   = math.floor((avail - 6 * sgap) / 7)
-        sq   = math.min(sq, math.floor(self.height * 0.13), Screen:scaleBySize(14))
-        if sq < 4 then sq = 0 end
-        strip_w = 7 * sq + 6 * sgap
-    end
-    local strip_h  = sq > 0 and (sq + Screen:scaleBySize(6)) or 0
-    local block_h  = vsz.h + lsz.h + strip_h
-    local ty = y + math.max(0, math.floor((self.height - block_h) / 2))
-
-    self._val:paintTo(bb, self:_alignX(x, vsz.w), ty)
-    ty = ty + vsz.h
-    self._lbl:paintTo(bb, self:_alignX(x, lsz.w), ty)
-    ty = ty + lsz.h
-
-    if sq > 0 then
-        ty = ty + Screen:scaleBySize(6)
-        local sx = self:_alignX(x, strip_w)
-        local sr = math.max(1, math.floor(sq / 4))
-        for i, c in ipairs(self.strip) do
-            local cx = sx + (i - 1) * (sq + sgap)
-            if c.future then
-                -- days still to come: just an outline-free faint square
-                bb:paintRoundedRect(cx, ty, sq, sq, SUIStyle.COLOR.surface, sr)
-            elseif c.today then
-                bb:paintRoundedRect(cx - 1, ty - 1, sq + 2, sq + 2, SUIStyle.COLOR.text_primary, sr + 1)
-                bb:paintRoundedRect(cx, ty, sq, sq, SUIStyle.COLOR.surface, sr)
-                bb:paintRoundedRect(cx + 1, ty + 1, sq - 2, sq - 2, c.color, math.max(1, sr - 1))
-            else
-                bb:paintRoundedRect(cx, ty, sq, sq, c.color, sr)
-            end
-        end
-    end
-end
-
-function SoftTile:free() self:_freeTexts() end
-
-local function buildStatSoftWidget(card_w, stat_id, stats, d, align, strength, strip)
-    local tile = SoftTile:new{
-        width = card_w, height = d.card_h, stat_id = stat_id, stats = stats,
-        d = d, align = align, strength = strength or 100,
-        strip = STRIP_IDS[stat_id] and strip or nil,
-    }
-    local update_fn = function(new_stats, new_strip)
-        tile:setStats(new_stats, STRIP_IDS[stat_id] and new_strip or nil)
-    end
-    return tile, update_fn
-end
-
 local function openReadingInsights()
     local ok, SW = pcall(require, "screens/sui_stats_windows")
     if ok and SW and SW.showReadingInsightsWindow then
@@ -537,6 +216,7 @@ end
 --- (total_books -> finished-books dialog, streak -> Streak Manager).
 --- Shared by both tap handlers in M.build() below. Returns true if a
 --- detail screen was opened.
+local _tap_ctx   -- the ctx of the last build (close_fn for library taps)
 local function _openStatDetail(stat_ids, idx, n)
     if idx < 1 or idx > n then return false end
     local sid = stat_ids[idx]
@@ -548,6 +228,15 @@ local function _openStatDetail(stat_ids, idx, n)
         end
     elseif sid == "streak" then
         return openStreakManager()
+    elseif sid == "year_books" then
+        local ok, RL = pcall(require, "modules/module_reading_log")
+        if ok and RL and RL.showAll then RL.showAll(nil); return true end
+    elseif sid == "lib_books" or sid == "lib_free" then
+        local ok, Tiles = pcall(require, "engines/kui_kobo_tiles")
+        if ok and Tiles then Tiles.openSource({ kind = "library" }, _tap_ctx); return true end
+    elseif sid == "lib_authors" or sid == "lib_series" then
+        local ok, Tiles = pcall(require, "engines/kui_kobo_tiles")
+        if ok and Tiles then Tiles.openBrowse(sid == "lib_authors" and "author" or "series", _tap_ctx); return true end
     end
     return false
 end
@@ -606,79 +295,32 @@ end
 
 function M.build(w, ctx)
     if not M.isEnabled(ctx.pfx) then return nil end
+    Config.applyLabelToggle(M, _("At a Glance"))
     local stat_ids = _getItems(ctx.pfx)
     local n = math.min(#stat_ids, RS_N_COLS)
-
-    -- Compute all scaled dims once for this render pass.
-    --
-    -- Two scale bases, same split as module_clock.lua's build(): `scale`
-    -- (module scale × lf) drives fixed-pixel dimensions (card height, gaps,
-    -- separators). `raw_scale` (module scale only) drives card text size,
-    -- since that's derived from item_w, which is already narrowed for
-    -- landscape via `w` upstream — applying lf again would narrow it twice.
-    local lf        = (ctx and ctx.landscape_factor) or 1
-    local scale     = Config.getModuleScale("reading_stats", ctx and ctx.pfx) * lf
-    local raw_scale = Config.getModuleScaleRaw("reading_stats", ctx and ctx.pfx)
-    local text_pct  = Config.getRSTextScalePct() / 100  -- independent user "text size" slider
-
-    local card_h = math.floor(_BASE_RS_CARD_H * scale)
-    local gap    = math.max(2, math.floor(_BASE_RS_GAP * scale))
-
-    -- Per-card width used as the text-sizing basis. Mirrors the "cards"
-    -- layout's own card_w formula (below) regardless of the selected
-    -- display type ("list" cells are actually a bit wider, with no gaps
-    -- subtracted, so sizing text off the narrower "cards" width is a safe,
-    -- conservative basis there too).
-    -- `w` is already label-aligned via module chrome outer margin.
-    local avail_w = w
-    local item_w  = (n > 0) and math.max(1, math.floor((avail_w - gap * (n - 1)) / n)) or avail_w
-
-    -- Value/label text grow and shrink with item_w but are capped relative
-    -- to card_h so they never outgrow the card when few stats are selected.
-    local val_fs_max = math.max(_RS_VAL_FS_MIN, math.floor(card_h * 0.40))
-    local lbl_fs_max = math.max(_RS_LBL_FS_MIN, math.floor(card_h * 0.20))
-    local _val_fs = _clampFs(item_w * _RS_VAL_FS_PCT * raw_scale * text_pct, _RS_VAL_FS_MIN, val_fs_max)
-    local _lbl_fs = _clampFs(item_w * _RS_LBL_FS_PCT * raw_scale * text_pct, _RS_LBL_FS_MIN, lbl_fs_max)
-    -- Placeholder ("no stats selected") isn't card text — it spans the full
-    -- row, so it keeps the old fixed-pixel/lf-scaled sizing.
-    local _ph_fs  = math.max(8, math.floor(_BASE_RS_PH_FS  * scale))
-    local d = {
-        card_h   = card_h,
-        gap      = gap,
-        corner_r = math.floor(_BASE_RS_CORNER_R  * scale),
-        val_fs   = _val_fs,
-        lbl_fs   = _lbl_fs,
-        sep_w    = math.max(1, math.floor(_BASE_RS_SEP_W    * scale)),
-        ph_fs    = _ph_fs,
-        -- Pre-resolved font faces — shared by all card builders, avoids
-        -- repeated Font:getFace calls inside the per-card build loop.
-        face_val = Font:getFace(SUIStyle.FACE_REGULAR, _val_fs),
-        face_lbl = Font:getFace(SUIStyle.FACE_REGULAR,         _lbl_fs),
-        face_ph  = Font:getFace(SUIStyle.FACE_REGULAR, _ph_fs),
-    }
-
-    local _CLR_TEXT_BLK_EFF = SUIStyle.COLOR.text_primary
-    local CLR_TEXT_SUB_EFF  = CLR_TEXT_SUB
-
-    -- Show a placeholder when enabled but no stats have been selected yet.
-    if #stat_ids == 0 then
+    if n == 0 then
         local hold_on = SUISettings:nilOrTrue("simpleui_hs_settings_on_hold")
-        local ph_text = hold_on and _("No stats selected  —  long press to configure")
-                                 or _("No stats selected")
+        local KLc = KL.colors()
         return CenterContainer:new{
-            dimen = Geom:new{ w = w, h = d.card_h },
+            dimen = Geom:new{ w = w, h = KL.S(KL.FOOT_H) },
             UI.makeColoredText{
-                text    = ph_text,
-                face    = d.face_ph,
-                fgcolor = CLR_TEXT_SUB_EFF,
-                width   = w - PAD * 2,
+                text    = hold_on and _("No stats selected  —  long press to configure") or _("No stats selected"),
+                face    = KL.subFace(),
+                fgcolor = KLc.sub,
+                width   = w,
             },
         }
     end
+    _tap_ctx = ctx
+    local sp = ctx.stats or {}
+    if sp.db_conn_fatal and ctx then ctx.db_conn_fatal = true end
+    return M._buildRow(w, ctx, stat_ids, n, M._stats(ctx, stat_ids))
+end
 
-    -- Stats are pre-fetched by StatsProvider (via _buildCtx) and passed in
-    -- ctx.stats — no DB access or cache logic here.
-    local sp   = ctx.stats or {}
+-- The numbers every item reads from (ctx.stats is filled by the stats
+-- provider; library numbers come from engines/kui_library_stats.lua).
+function M._stats(ctx, stat_ids)
+    local sp = ctx.stats or {}
     local stats = {
         today_secs  = sp.today_secs  or 0,
         today_pages = sp.today_pages or 0,
@@ -694,190 +336,65 @@ function M.build(w, ctx)
         status_unread    = (ctx.status_counts and ctx.status_counts.unread)    or 0,
         status_reading   = (ctx.status_counts and ctx.status_counts.reading)   or 0,
         status_abandoned = (ctx.status_counts and ctx.status_counts.abandoned) or 0,
+        year_books  = sp.books_year  or 0,
     }
-    if sp.db_conn_fatal and ctx then ctx.db_conn_fatal = true end
-    local mode  = getType(ctx.pfx)
-    local align = getAlign(ctx.pfx)
-    local row    = HorizontalGroup:new{ align = "center" }
-
-    local update_funcs = {}
-
-    if mode == "list" then
-        local cell_w = math.floor(w / n)
-        local colors = { blk = _CLR_TEXT_BLK_EFF, sub = CLR_TEXT_SUB_EFF }
-        for i = 1, n do
-            local cell, update_fn = buildStatListCell(cell_w, stat_ids[i], stats, i < n, d, align, colors)
-            if not cell then
-                cell = OverlapGroup:new{ dimen = Geom:new{ w = cell_w, h = d.card_h } }
-            end
-            if update_fn then table.insert(update_funcs, { fn = update_fn, id = stat_ids[i] }) end
-            row[#row+1] = cell
-        end
-
-        -- Single tappable over the whole row — all cards open the same screen,
-        -- so one InputContainer + one GestureRange + one handler replaces N of each.
-        local frame = FrameContainer:new{
-            dimen      = Geom:new{ w = w, h = d.card_h },
-            bordersize = 0, padding = 0,
-            row,
-        }
-        local tappable = InputContainer:new{
-            dimen = Geom:new{ w = w, h = d.card_h },
-            [1]   = frame,
-        }
-        tappable.ges_events = {
-            TapStatCard = { GestureRange:new{ ges = "tap", range = function() return tappable.dimen end } },
-        }
-        function tappable:onTapStatCard(_, ges)
-            if ges and ges.pos and self.dimen then
-                local idx = math.floor((ges.pos.x - self.dimen.x) / cell_w) + 1
-                if _openStatDetail(stat_ids, idx, n) then return true end
-            end
-            openReadingInsights()
-            return true
-        end
-        tappable._rs_update_funcs = update_funcs
-        return tappable
-    else
-        -- Cards / Flat mode: rounded cards with gaps between them.
-        -- Fill opacity from card_strength; flat uses surface_flat, cards use surface + border.
-        -- `w` is already label-aligned via module chrome outer margin.
-        local avail_w = w
-        local card_w  = math.floor((avail_w - d.gap * (n - 1)) / n)
-        local row_w   = n * card_w + math.max(0, n - 1) * d.gap
-        local offset_x = math.floor((w - row_w) / 2)
-        local colors  = { blk = _CLR_TEXT_BLK_EFF, sub = CLR_TEXT_SUB_EFF }
-        local card_strength = getCardStrength(ctx.pfx)
-        local strip
-        if mode == "soft" then
-            for i = 1, n do
-                if STRIP_IDS[stat_ids[i]] then strip = _weekStrip(ctx and ctx.db_conn); break end
-            end
-        end
-        for i = 1, n do
-            local card, update_fn
-            if mode == "soft" then
-                card, update_fn = buildStatSoftWidget(card_w, stat_ids[i], stats, d, align, card_strength, strip)
-            elseif mode == "flat" then
-                card, update_fn = buildStatFlatWidget(card_w, stat_ids[i], stats, d, align, colors, card_strength)
-            else
-                card, update_fn = buildStatCardWidget(card_w, stat_ids[i], stats, d, align, colors, card_strength, false)
-            end
-            card = card or FrameContainer:new{
-                dimen = Geom:new{ w = card_w, h = d.card_h },
-                bordersize = 0, padding = 0,
-            }
-            if update_fn then table.insert(update_funcs, { fn = update_fn, id = stat_ids[i] }) end
-            if i > 1 then row[#row+1] = HorizontalSpan:new{ width = d.gap } end
-            row[#row+1] = card
-        end
-
-        -- Single tappable over the whole row — one InputContainer + one
-        -- GestureRange + one handler replaces N of each (N ≤ RS_N_COLS).
-        local inner = CenterContainer:new{
-            dimen = Geom:new{ w = w, h = d.card_h },
-            row,
-        }
-        local tappable = InputContainer:new{
-            dimen = Geom:new{ w = w, h = d.card_h },
-            [1]   = FrameContainer:new{
-                dimen      = Geom:new{ w = w, h = d.card_h },
-                bordersize = 0, padding = 0,
-                inner,
-            },
-        }
-        tappable.ges_events = {
-            TapStatCard = { GestureRange:new{ ges = "tap", range = function() return tappable.dimen end } },
-        }
-        function tappable:onTapStatCard(_, ges)
-            if ges and ges.pos and self.dimen then
-                local dx = ges.pos.x - self.dimen.x - offset_x
-                if dx >= 0 then
-                    local step = card_w + d.gap
-                    local idx  = math.floor(dx / step) + 1
-                    if (dx % step) <= card_w and _openStatDetail(stat_ids, idx, n) then
-                        return true
-                    end
-                end
-            end
-            openReadingInsights()
-            return true
-        end
-        tappable._rs_update_funcs = update_funcs
-        return tappable
-    end
+    return LibStats.fill(stats, stat_ids)
 end
 
 function M.updateStats(widget, ctx)
-    if not widget or not widget._rs_update_funcs then return false end
-    local sp = ctx.stats or {}
-    -- _changed tells us which categories were actually re-fetched this cycle.
-    -- When absent (e.g. older SP version or SP.invalidate() full reset), treat
-    -- everything as changed so we don't silently skip any card.
-    local changed = sp._changed  -- may be nil
-    local stats = {
-        today_secs  = sp.today_secs  or 0,
-        today_pages = sp.today_pages or 0,
-        week_secs   = sp.week_secs   or 0,
-        week_pages  = sp.week_pages  or 0,
-        avg_secs    = sp.avg_secs    or 0,
-        avg_pages   = sp.avg_pages   or 0,
-        month_secs  = sp.month_secs  or 0,
-        month_pages = sp.month_pages or 0,
-        total_secs  = sp.total_secs  or 0,
-        total_books = sp.books_total or 0,
-        streak      = sp.streak      or 0,
-        status_unread    = (ctx.status_counts and ctx.status_counts.unread)    or 0,
-        status_reading   = (ctx.status_counts and ctx.status_counts.reading)   or 0,
-        status_abandoned = (ctx.status_counts and ctx.status_counts.abandoned) or 0,
-    }
-    local any_updated = false
-    -- Soft style: the week strip follows the "timeseries" refresh.
-    local strip
-    if getType(ctx.pfx or "simpleui_hs_") == "soft" and not (changed and changed.timeseries == false and changed.streak == false) then
-        for _, entry in ipairs(widget._rs_update_funcs) do
-            if STRIP_IDS[entry.id] then strip = _weekStrip(ctx and ctx.db_conn); break end
+    local r = widget and (widget._rs_row or (widget._kui_widget and widget._rs_row))
+    if not r then return false end
+    r.tw:free()
+    r.tw.tiles = M._rowTiles(r.ids, M._stats(ctx, r.ids))
+    r.tw:init()
+    return true
+end
+
+local function _rowHeight(ids, w)
+    local n = math.max(1, math.min(#ids, RS_N_COLS))
+    local _cols, rows = KL.tilesGrid(w, n)
+    local has_bar = false
+    for i = 1, n do if ids[i] == "lib_free" then has_bar = true end end
+    return KL.tilesHeight(false, rows) + (has_bar and Screen:scaleBySize(8) or 0)
+end
+
+function M._rowTiles(ids, stats)
+    local tiles = {}
+    for i = 1, math.min(#ids, RS_N_COLS) do
+        local e = STAT_MAP[ids[i]]
+        if e then
+            tiles[#tiles + 1] = {
+                value = e.value(stats),
+                caption = e.label_fn and e.label_fn(stats) or e.label,
+                bar = ids[i] == "lib_free" and stats.lib_used or nil,
+                key = ids[i],
+            }
         end
     end
-    for _, entry in ipairs(widget._rs_update_funcs) do
-        -- Skip this card if we know its category did not change this cycle.
-        if changed then
-            local cat = STAT_CHANGED_CAT[entry.id]
-            if cat and changed[cat] == false and not (strip and STRIP_IDS[entry.id]) then
-                -- This field was preserved from cache — value is identical,
-                -- no need to rebuild the card's TextWidgets or mark it dirty.
-                goto continue
-            end
-        end
-        entry.fn(stats, strip)
-        any_updated = true
-        ::continue::
-    end
-    -- Return true only if at least one card was actually updated, so the caller
-    -- can skip setDirty entirely when nothing changed.
-    return any_updated
+    return tiles
+end
+
+function M._buildRow(w, ctx, ids, n, stats)
+    local h = _rowHeight(ids, w)
+    local tw = KL.TilesWidget:new{ width = w, height = h, tiles = M._rowTiles(ids, stats) }
+    local card = KL.card(tw, w, h, {
+        tap = function(hit)
+            if not (hit and hit.tile) then openReadingInsights(); return true end
+            if not _openStatDetail(ids, hit.index, n) then openReadingInsights() end
+            return true
+        end,
+    })
+    card._rs_row = { tw = tw, ids = ids }
+    return card
 end
 
 function M.getHeight(_ctx)
-    local lf = (_ctx and _ctx.landscape_factor) or (UI.isLandscape() and UI.getLandscapeFactor() or 1)
-    local card_h = math.floor(_BASE_RS_CARD_H * Config.getModuleScale("reading_stats", _ctx and _ctx.pfx) * lf)
-    return card_h
+    local ids = _getItems(_ctx and _ctx.pfx)
+    if #ids == 0 then return KL.S(KL.FOOT_H) end
+    local w = (_ctx and _ctx.col_w) or Screen:getWidth()
+    return _rowHeight(ids, w)
 end
 
-
-local function _makeScaleItem(ctx_menu)
-    local pfx = ctx_menu.pfx
-    local _lc = ctx_menu._
-    return Config.makeScaleItem({
-        text_func    = function() return _lc("Scale") end,
-        enabled_func = function() return not Config.isScaleLinked() end,
-        title        = _lc("Scale"),
-        info         = _lc("Scale for this module.\n100% is the default size."),
-        get          = function() return Config.getModuleScalePct("reading_stats", pfx) end,
-        set          = function(v) Config.setModuleScale(v, "reading_stats", pfx) end,
-        refresh      = ctx_menu.refresh,
-    })
-end
 function M.getMenuItems(ctx_menu)
     local pfx         = ctx_menu.pfx
     local _UIManager  = ctx_menu.UIManager
@@ -1001,108 +518,15 @@ function M.getMenuItems(ctx_menu)
                 }
             end or nil,
         },
-        _makeScaleItem(ctx_menu),
-        Config.makeScaleItem({
-            text_func     = function() return _lc("Text Size") end,
-            title         = _lc("Text Size"),
-            info          = _lc("Size of the text inside the stat cards.\nDoes not affect card size or padding.\n100% is the default size."),
-            get           = function() return Config.getRSTextScalePct() end,
-            set           = function(pct) Config.setRSTextScalePct(pct) end,
-            refresh       = refresh,
-            value_min     = Config.RS_TEXT_SCALE_MIN,
-            value_max     = Config.RS_TEXT_SCALE_MAX,
-            value_step    = Config.RS_TEXT_SCALE_STEP,
-            default_value = Config.RS_TEXT_SCALE_DEF,
-        }),
         {
-            text           = _lc("Style"),
-            sub_item_table = {
-                {
-                    text           = _lc("Soft (matches the heatmap)"),
-                    radio          = true,
-                    keep_menu_open = true,
-                    checked_func   = function() return getType(pfx) == "soft" end,
-                    callback       = function()
-                        SUISettings:saveSetting(pfx .. SETTING_TYPE, "soft")
-                        refresh()
-                    end,
-                },
-                {
-                    text           = _lc("Cards"),
-                    radio          = true,
-                    keep_menu_open = true,
-                    checked_func   = function() return getType(pfx) == "cards" end,
-                    callback       = function()
-                        SUISettings:saveSetting(pfx .. SETTING_TYPE, "cards")
-                        refresh()
-                    end,
-                },
-                {
-                    text           = _lc("Flat"),
-                    radio          = true,
-                    keep_menu_open = true,
-                    checked_func   = function() return getType(pfx) == "flat" end,
-                    callback       = function()
-                        SUISettings:saveSetting(pfx .. SETTING_TYPE, "flat")
-                        refresh()
-                    end,
-                },
-                {
-                    text           = _lc("List"),
-                    radio          = true,
-                    keep_menu_open = true,
-                    checked_func   = function() return getType(pfx) == "list" end,
-                    callback       = function()
-                        SUISettings:saveSetting(pfx .. SETTING_TYPE, "list")
-                        refresh()
-                    end,
-                },
-            },
-        },
-        Config.makeBackdropStrengthItem({
-            title         = _lc("Card Opacity"),
-            enabled_func  = function() return getType(pfx) ~= "list" end,
-            get           = function() return getCardStrength(pfx) end,
-            set           = function(v) setCardStrength(pfx, v) end,
-            refresh       = refresh,
-            default_value = 100,
-            _lc           = _lc,
-        }),
-        {
-            text_func  = function() return _lc("Alignment") end,
-            value_func = function() return alignLabel(getAlign(pfx)) end,
-            sub_item_table = {
-                {
-                    text           = _lc("Left"),
-                    radio          = true,
-                    keep_menu_open = true,
-                    checked_func   = function() return getAlign(pfx) == "left"   end,
-                    callback       = function()
-                        SUISettings:saveSetting(pfx .. SETTING_ALIGN, "left")
-                        refresh()
-                    end,
-                },
-                {
-                    text           = _lc("Center"),
-                    radio          = true,
-                    keep_menu_open = true,
-                    checked_func   = function() return getAlign(pfx) == "center" end,
-                    callback       = function()
-                        SUISettings:saveSetting(pfx .. SETTING_ALIGN, "center")
-                        refresh()
-                    end,
-                },
-                {
-                    text           = _lc("Right"),
-                    radio          = true,
-                    keep_menu_open = true,
-                    checked_func   = function() return getAlign(pfx) == "right"  end,
-                    callback       = function()
-                        SUISettings:saveSetting(pfx .. SETTING_ALIGN, "right")
-                        refresh()
-                    end,
-                },
-            },
+            text           = _lc("Show Section Label"),
+            checked_func   = function() return not Config.isLabelHidden(M.id) end,
+            keep_menu_open = true,
+            separator      = true,
+            callback       = function()
+                SUISettings:set("simpleui_hide_label_" .. M.id, not Config.isLabelHidden(M.id) or nil)
+                refresh()
+            end,
         },
     }
 
@@ -1127,7 +551,7 @@ function M.getMenuItems(ctx_menu)
         value_func     = function()
             return StreakFreeze.isFreezeModeEnabled()
                 and _lc("Freezes")
-                or  _lc("Real streak only")
+                or  _lc("Real Streak Only")
         end,
         sub_item_table = {
             {
@@ -1141,7 +565,7 @@ function M.getMenuItems(ctx_menu)
                 end,
             },
             {
-                text           = _lc("Real streak only"),
+                text           = _lc("Real Streak Only"),
                 radio          = true,
                 keep_menu_open = true,
                 checked_func   = function() return StreakFreeze.getStreakMode() == "real" end,
@@ -1159,6 +583,7 @@ function M.getMenuItems(ctx_menu)
         keep_menu_open = true,
         callback       = function()
             local SP = package.loaded["modules/module_stats_provider"]
+            if SP and SP.invalidateFinishedCache then SP.invalidateFinishedCache() end
             if SP and SP.invalidate then SP.invalidate() end
             local SH = package.loaded["modules/module_books_shared"]
             if SH and SH.invalidateSidecarCache then SH.invalidateSidecarCache() end

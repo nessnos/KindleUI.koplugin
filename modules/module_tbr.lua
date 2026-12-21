@@ -523,7 +523,7 @@ local function extraMenuItemsAfter(ctx_menu)
 
     return {
         {
-            text           = _lc("Remove from list when finished"),
+            text           = _lc("Remove from List When Finished"),
             checked_func   = isAutoRemoveFinishedEnabled,
             keep_menu_open = true,
             callback       = function()
@@ -617,6 +617,7 @@ end
 -- ---------------------------------------------------------------------------
 local tbr_module = GridRenderer.makeModule{
     count_label = true,   -- KindleUI: "N books" under the title
+    list_layout = { default = "list", rows = 4 },  -- KindleUI: Monthly TBR look
     id          = "tbr",
     name        = _("To Be Read"),
     label       = _("To Be Read"),

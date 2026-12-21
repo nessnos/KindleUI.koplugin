@@ -238,11 +238,11 @@ local function makeInstance(inst_id)
     end
 
     -- Color style: solid | flat (transparent folds into strength 0).
-    local function getBg(pfx)
-        -- KindleUI: borderless grey "flat" tiles (heatmap look) by default.
-        local v = SUISettings:readSetting(pfx .. BG_KEY) or "flat"
-        if v == "transparent" then return "solid" end
-        return v
+    -- KindleUI: buttons are always the borderless grey "flat" tiles (the
+    -- heatmap look); the old bordered "solid" style is gone. Transparency
+    -- is still set with Button Opacity.
+    local function getBg(_pfx)
+        return "flat"
     end
 
     local function getBtnStrength(pfx)
@@ -619,32 +619,6 @@ local function makeInstance(inst_id)
                             keep_menu_open = true,
                             callback       = function()
                                 SUISettings:saveSetting(pfx .. SHAPE_KEY, "bare")
-                                refresh()
-                            end,
-                        },
-                    },
-                },
-                {
-                    text = _lc("Button Style"),
-                    enabled_func = function() return getShape(pfx) ~= "bare" end,
-                    sub_item_table = {
-                        {
-                            text           = _lc("Solid"),
-                            radio          = true,
-                            checked_func   = function() return getBg(pfx) == "solid" end,
-                            keep_menu_open = true,
-                            callback       = function()
-                                SUISettings:saveSetting(pfx .. BG_KEY, "solid")
-                                refresh()
-                            end,
-                        },
-                        {
-                            text           = _lc("Flat"),
-                            radio          = true,
-                            checked_func   = function() return getBg(pfx) == "flat" end,
-                            keep_menu_open = true,
-                            callback       = function()
-                                SUISettings:saveSetting(pfx .. BG_KEY, "flat")
                                 refresh()
                             end,
                         },

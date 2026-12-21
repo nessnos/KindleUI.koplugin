@@ -388,6 +388,7 @@ local function makeInstance(inst_id)
         getFileList = function(ctx) return getFileList(ctx.pfx) end,
         extra_menu_items_before = extraMenuItemsBefore,
         count_label = true,   -- KindleUI: "N books" under the title
+        list_layout = { default = "covers", rows = 4 },  -- KindleUI: Layout → List
 
         -- Library-style corner badges (see engines/sui_book_grid.lua's
         -- GridRenderer.applyBadges) — same defaults as Flat Library: all

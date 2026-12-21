@@ -102,7 +102,7 @@ local function makeInstance(inst_id)
         end
         return {
             {
-                text = _lc("Showing now"),
+                text = _lc("Showing Now"),
                 value_func = function() return displayName(pfx) end,
                 dim = true,
                 callback = function() end,
@@ -146,7 +146,7 @@ local function makeInstance(inst_id)
                 end,
             },
             {
-                text = _lc("Shuffle now"),
+                text = _lc("Shuffle Now"),
                 keep_menu_open = true,
                 separator = true,
                 callback = function()
@@ -168,6 +168,7 @@ local function makeInstance(inst_id)
         getFileList = function(ctx) return getFileList(ctx.pfx) end,
         extra_menu_items_before = extraMenuItemsBefore,
         count_label = true,   -- KindleUI: "N books" under the title
+        list_layout = { default = "covers", rows = 4 },  -- KindleUI: Layout → List
         badges = { pages = "off", series = "off", new = "off" },
         progress_style = { default = "none" },
         grid          = true,

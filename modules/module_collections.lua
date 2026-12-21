@@ -1094,7 +1094,7 @@ local function buildCollectionCell(coll_name, cw, cell_h, ctx)
             local menu_buttons = {}
             if style == "stack" then
                 menu_buttons[#menu_buttons + 1] = {{
-                    text     = _("Set collection cover"),
+                    text     = _("Set Collection Cover"),
                     callback = function()
                         UIManager:close(menu_dialog)
                         openCollectionCoverPicker(coll_name, ctx.refresh_fn)
@@ -1484,6 +1484,11 @@ local mod = GridRenderer.makeModule{
     -- opens "set collection cover" + "module settings", not the
     -- book-actions dialog (see hold handling in buildCollectionCell).
     hold_dialog_label = _("Collection Menu"),
+    -- KindleUI: grey count under the title, like the Monthly TBR
+    sub_label = function(_ctx, fps)
+        local N_ = require("infra/sui_i18n").ngettext
+        return string.format(N_("%d collection", "%d collections", #fps), #fps)
+    end,
 
     getFileList = function(ctx) return getFileList(ctx) end,
 

@@ -136,13 +136,13 @@ end
 -- how many were added.
 local function importYears(years)
     local ok_yb, YB = pcall(require, "modules/module_year_books")
-    if not (ok_yb and YB and YB.getYear) then return 0 end
+    if not (ok_yb and YB and YB.scanFinished) then return 0 end
     local s = store()
     local by_fp = {}
     for _i, e in ipairs(s.entries) do if e.fp then by_fp[e.fp] = e end end
     local added = 0
     for _i, y in ipairs(years) do
-        local ok, data = pcall(YB.getYear, y)
+        local ok, data = pcall(YB.scanFinished, y)
         if ok and type(data) == "table" and data.months then
             for m = 1, 12 do
                 for _j, it in ipairs(data.months[m] or {}) do
@@ -209,6 +209,13 @@ end
 
 function M.countYear(year) return #M.getEntries(year) end
 
+function M.findByFp(fp)
+    if not fp then return nil end
+    for _i, e in ipairs(store().entries) do
+        if e.fp == fp then return e end
+    end
+end
+
 function M.years()
     local seen, out = {}, {}
     for _i, e in ipairs(store().entries) do
@@ -221,6 +228,8 @@ end
 
 function M.addEntry(e)
     local s = store()
+    -- added by hand: no longer "removed" for the auto-copy
+    if e.fp then s.removed[e.fp] = nil end
     e.id = e.id or newId()
     e.kind = e.kind or "paper"
     e.date = validDate(e.date) or today()
@@ -229,17 +238,53 @@ function M.addEntry(e)
     saveStore(s)
 end
 
+-- Writes KOReader's finish date (summary.date_finished) for a book on the
+-- device. Inside the reader the open book's settings are used — they are
+-- written back when the book closes, so a separate write would be lost.
+-- only_if_complete: leave books that aren't marked Finished alone.
+local function writeFinishDate(fp, date, only_if_complete)
+    if not (fp and date) or lfs.attributes(fp, "mode") ~= "file" then return end
+    pcall(function()
+        local RUI = package.loaded["apps/reader/readerui"]
+        local inst = RUI and RUI.instance
+        local ds
+        if inst and inst.document and inst.document.file == fp and inst.doc_settings then
+            ds = inst.doc_settings
+        else
+            local DocSettings = require("docsettings")
+            if not DocSettings:hasSidecarFile(fp) then return end
+            ds = DocSettings:open(fp)
+        end
+        local summary = ds:readSetting("summary")
+        if type(summary) ~= "table" then return end
+        if only_if_complete and summary.status ~= "complete" then return end
+        if summary.date_finished == date then return end
+        summary.date_finished = date
+        ds:saveSetting("summary", summary)
+        ds:flush()
+        local SH = package.loaded["modules/module_books_shared"]
+        if SH and SH.invalidateSidecarCache then pcall(SH.invalidateSidecarCache, fp) end
+        local SP = package.loaded["modules/module_stats_provider"]
+        if SP and SP.invalidate then pcall(SP.invalidate) end
+    end)
+end
+
+local function syncFinishDate(fp, date) writeFinishDate(fp, date, true) end
+
 function M.updateEntry(id, fields)
     local s = store()
+    local changed
     for _i, e in ipairs(s.entries) do
         if e.id == id then
             for k, v in pairs(fields) do e[k] = v end
             if fields.date then e.date = validDate(fields.date) or e.date end
+            changed = e
             break
         end
     end
     sortEntries(s.entries)
     saveStore(s)
+    if changed and fields.date then syncFinishDate(changed.fp, changed.date) end
 end
 
 function M.removeEntry(id)
@@ -258,13 +303,16 @@ end
 -- Dialogs
 -- ---------------------------------------------------------------------------
 -- Add (entry = nil) or edit a book.
-function M.showEditDialog(entry, on_done)
+-- prefill (new books only): { title, authors, pages, date, kind, fp }.
+function M.showEditDialog(entry, on_done, prefill)
     local MultiInputDialog = require("ui/widget/multiinputdialog")
     local dlg
     local is_new = entry == nil
-    entry = entry or {}
+    prefill = prefill or {}
+    entry = entry or prefill
+    local kindle_book = is_new and prefill.fp ~= nil
     dlg = MultiInputDialog:new{
-        title  = is_new and _("Add a finished book") or _("Edit book"),
+        title  = is_new and (kindle_book and _("Add a book from this Kindle") or _("Add a paper book")) or _("Edit book"),
         fields = {
             { description = _("Title"),  text = entry.title or "",   hint = _("Title") },
             { description = _("Author"), text = entry.authors or "", hint = _("Author") },
@@ -292,7 +340,8 @@ function M.showEditDialog(entry, on_done)
                     if pages and pages <= 0 then pages = nil end
                     UIManager:close(dlg)
                     if is_new then
-                        M.addEntry{ kind = "paper", title = title, authors = authors ~= "" and authors or nil,
+                        M.addEntry{ kind = prefill.kind or "paper", fp = prefill.fp,
+                            title = title, authors = authors ~= "" and authors or nil,
                             pages = pages and math.floor(pages) or nil, date = date }
                     else
                         M.updateEntry(entry.id, { title = title, authors = authors ~= "" and authors or false,
@@ -306,6 +355,181 @@ function M.showEditDialog(entry, on_done)
     }
     UIManager:show(dlg)
     pcall(function() dlg:onShowKeyboard() end)
+end
+
+-- "Which kind of book?" — a book on this Kindle (picked from the
+-- library, with the date you read it) or a paper book.
+-- opts: { date = "YYYY-MM-DD" (default today), on_done = fn }
+function M.showAddChooser(opts)
+    opts = opts or {}
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    dialog = ButtonDialog:new{
+        title = _("Add a finished book"),
+        title_align = "center",
+        buttons = {
+            {{ text = _("A book on this Kindle…"), callback = function()
+                UIManager:close(dialog)
+                M.showKindlePicker(opts)
+            end }},
+            {{ text = _("A paper book (or read elsewhere)…"), callback = function()
+                UIManager:close(dialog)
+                M.showEditDialog(nil, opts.on_done, { date = opts.date })
+            end }},
+            {{ text = _("Cancel"), callback = function() UIManager:close(dialog) end }},
+        },
+    }
+    UIManager:show(dialog)
+end
+
+-- Title / author / pages of a book on the device, for a new log entry.
+function M.prefillFor(fp, date)
+    local title, authors
+    local ok_bim, bim = pcall(require, "bookinfomanager")
+    local bi = ok_bim and bim and bim:getBookInfo(fp, false)
+    if bi then title, authors = bi.title, bi.authors end
+    if not title or title == "" then
+        pcall(function()
+            local DocSettings = require("docsettings")
+            if DocSettings:hasSidecarFile(fp) then
+                local props = DocSettings:open(fp):readSetting("doc_props")
+                if props then title = props.title; authors = authors or props.authors end
+            end
+        end)
+    end
+    if not title or title == "" then title = fp:match("([^/]+)%.[^%.]+$") or fp end
+    if type(authors) == "string" then authors = authors:gsub("\n.*", " et al.") end
+    return { kind = "ebook", fp = fp, title = title, authors = authors ~= "" and authors or nil,
+             pages = docPages(fp), date = date }
+end
+
+-- Log a book on the device: edit its entry if it's already in the log,
+-- otherwise a new entry with title/author/pages filled in.
+function M.logBook(fp, date, on_done)
+    local e = M.findByFp(fp)
+    if e then
+        M.showEditDialog(e, on_done)
+    else
+        M.showEditDialog(nil, on_done, M.prefillFor(fp, date))
+    end
+end
+
+-- Sets the finish date of a book on the device: in KOReader and in the
+-- Reading Log (added if it isn't there yet).
+function M.setFinishDate(fp, date)
+    date = validDate(date) or today()
+    writeFinishDate(fp, date, false)
+    local e = M.findByFp(fp)
+    if e then
+        local s = store()
+        for _i, x in ipairs(s.entries) do
+            if x.id == e.id then x.date = date end
+        end
+        sortEntries(s.entries)
+        saveStore(s)
+    else
+        M.addEntry(M.prefillFor(fp, date))
+    end
+    local YB = package.loaded["modules/module_year_books"]
+    if YB and YB.invalidateCache then pcall(YB.invalidateCache) end
+    refreshHome()
+end
+
+-- "Ask for the finish date" (on by default).
+local SETTING_ASK_DATE = "kindleui_ask_finish_date"
+function M.askDateEnabled() return SUISettings:readSetting(SETTING_ASK_DATE) ~= false end
+function M.setAskDate(v) SUISettings:saveSetting(SETTING_ASK_DATE, v and true or false) end
+
+-- Asked right after a book is marked Finished: today, or another date
+-- (read earlier, marked only now).
+function M.askFinishDate(fp)
+    if not (fp and M.askDateEnabled()) then return end
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local title = M.prefillFor(fp).title
+    local dialog
+    dialog = ButtonDialog:new{
+        title = string.format(_("Finished “%s”\nWhen did you finish it?"), title),
+        title_align = "center",
+        buttons = {
+            {{ text = _("Today"), callback = function()
+                UIManager:close(dialog)
+                M.setFinishDate(fp, today())
+            end }},
+            {{ text = _("Another date…"), callback = function()
+                UIManager:close(dialog)
+                local t = os.date("*t")
+                local DateTimeWidget = require("ui/widget/datetimewidget")
+                UIManager:show(DateTimeWidget:new{
+                    year = t.year, month = t.month, day = t.day,
+                    ok_text = _("Set date"),
+                    title_text = _("Finished on"),
+                    callback = function(d)
+                        M.setFinishDate(fp, string.format("%04d-%02d-%02d", d.year, d.month, d.day))
+                    end,
+                })
+            end }},
+        },
+    }
+    UIManager:show(dialog)
+end
+
+-- Library long-press button.
+function M.genButton(fp, close_cb)
+    local e = M.findByFp(fp)
+    return {
+        text = e and string.format(_("Reading Log: %s…"), M.fmtDate(e.date)) or _("Add to Reading Log…"),
+        callback = function()
+            if close_cb then close_cb() end
+            M.logBook(fp, nil, refreshHome)
+        end,
+    }
+end
+
+-- The library as a list: tap a book to log it (title, author and pages
+-- filled in; you set the date). Books already in the log open for editing.
+function M.showKindlePicker(opts)
+    opts = opts or {}
+    local books = {}
+    local ok_mt, MT = pcall(require, "modules/module_month_tbr")
+    if ok_mt and MT and MT.libraryBooks then
+        local ok, list = pcall(MT.libraryBooks)
+        if ok and type(list) == "table" then books = list end
+    end
+    if #books == 0 then
+        UI.Notify.toast(_("No books found in your library."))
+        return
+    end
+    local ok_ffi, ffiUtil = pcall(require, "ffi/util")
+    table.sort(books, function(a, b)
+        local la, lb = (a.title or ""):lower(), (b.title or ""):lower()
+        if ok_ffi and ffiUtil.strcoll then return ffiUtil.strcoll(la, lb) end
+        return la < lb
+    end)
+    local Menu = require("ui/widget/menu")
+    local menu
+    local items = {}
+    for _i, b in ipairs(books) do
+        local logged = M.findByFp(b.fp)
+        local a = (b.authors and b.authors ~= "") and ("  —  " .. b.authors:gsub("\n.*", " et al.")) or ""
+        items[#items + 1] = {
+            text = (b.title or "?") .. a,
+            mandatory = logged and M.fmtDate(logged.date) or nil,
+            callback = function()
+                UIManager:close(menu)
+                M.logBook(b.fp, opts.date, opts.on_done)
+            end,
+        }
+    end
+    menu = Menu:new{
+        title = _("Pick a book you finished"),
+        item_table = items,
+        is_borderless = true,
+        is_popout = false,
+        covers_fullscreen = true,
+        width = Screen:getWidth(),
+        height = Screen:getHeight(),
+    }
+    UIManager:show(menu)
 end
 
 function M.showEntryDialog(entry, open_fn, on_done)
@@ -347,7 +571,7 @@ function M.showAll(open_fn)
     local function items()
         local t = {}
         t[#t + 1] = { text = _("+  Add a finished book"), bold = true, callback = function()
-            M.showEditDialog(nil, function() menu:switchItemTable(nil, items()) end)
+            M.showAddChooser{ on_done = function() menu:switchItemTable(nil, items()) end }
         end }
         local last_year
         for _i, e in ipairs(M.getEntries()) do
@@ -505,7 +729,7 @@ function M.build(w, ctx)
         local hit = lw:hitAt(ges and ges.pos)
         if not hit then return true end
         if hit.kind == "add" then
-            M.showEditDialog(nil)
+            M.showAddChooser()
         elseif hit.kind == "all" then
             M.showAll(open_fn)
         elseif hit.entry then
@@ -539,15 +763,15 @@ function M.getMenuItems(ctx_menu)
     local _lc = ctx_menu._
     return {
         {
-            text = _lc("Add a finished book…"),
-            callback = function() M.showEditDialog(nil) end,
+            text = _lc("Add a Finished Book…"),
+            callback = function() M.showAddChooser() end,
         },
         {
             text = _lc("Open the Reading Log…"),
             callback = function() M.showAll(nil) end,
         },
         {
-            text = _lc("Import finished ebooks from earlier years"),
+            text = _lc("Import Finished Ebooks from Earlier Years"),
             keep_menu_open = true,
             separator = true,
             callback = function()
@@ -558,16 +782,22 @@ function M.getMenuItems(ctx_menu)
             end,
         },
         Config.makeStepperItem{
-            text_func     = function() return _lc("Books shown") end,
+            text_func     = function() return _lc("Books Shown") end,
             get           = function() return maxRows(pfx) end,
             set           = function(v) SUISettings:saveSetting(pfx .. SETTING_ROWS, v) end,
-            title         = _lc("Books shown"),
+            title         = _lc("Books Shown"),
             info          = _lc("How many of the latest books the card shows."),
             value_min     = ROWS_MIN,
             value_max     = ROWS_MAX,
             value_step    = 1,
             default_value = ROWS_DEF,
             refresh       = ctx_menu.refresh,
+        },
+        {
+            text           = _lc("Ask for the Date When a Book Is Marked Finished"),
+            checked_func   = function() return M.askDateEnabled() end,
+            keep_menu_open = true,
+            callback       = function() M.setAskDate(not M.askDateEnabled()) end,
         },
         Config.makeLabelToggleItem("reading_log", _("Recently Finished"), ctx_menu.refresh, _lc),
     }

@@ -393,7 +393,7 @@ local function makeInstance(inst_id)
             }
         end
         items[#items + 1] = {
-            text = _lc("Left column width"),
+            text = _lc("Left Column Width"),
             value_func = function() return splitPct(pfx, inst_id) .. "%" end,
             sub_item_table_func = function()
                 local sub = {}
@@ -412,7 +412,7 @@ local function makeInstance(inst_id)
             end,
         }
         items[#items + 1] = {
-            text = _lc("Show the modules' titles"),
+            text = _lc("Show the Modules' Titles"),
             checked_func = function() return showLabels(pfx, inst_id) end,
             keep_menu_open = true,
             callback = function()

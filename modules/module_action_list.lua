@@ -30,10 +30,12 @@ local _BASE_PH_FS = SUIStyle.FS_BODY    -- 18: placeholder text
 -- ---------------------------------------------------------------------------
 -- Base dimensions (at 100% scale)
 -- ---------------------------------------------------------------------------
-local _BASE_ROW_H    = Screen:scaleBySize(42)   -- height of each row
-local _BASE_ICON_SZ  = Screen:scaleBySize(32)   -- icon square size
-local _BASE_FS       = SUIStyle.FS_TITLE         -- 22: label font size
-local _BASE_ICON_GAP = Screen:scaleBySize(16)   -- gap between icon and text
+-- KindleUI: Monthly TBR proportions — 44px rows, a 24px icon, body text,
+-- a thin grey rule between rows, left-aligned with the section label.
+local _BASE_ROW_H    = Screen:scaleBySize(44)   -- height of each row
+local _BASE_ICON_SZ  = Screen:scaleBySize(24)   -- icon square size
+local _BASE_FS       = SUIStyle.FS_BODY          -- 18: label font size
+local _BASE_ICON_GAP = Screen:scaleBySize(14)   -- gap between icon and text
 local _BASE_ROW_GAP  = Screen:scaleBySize(0)    -- vertical gap between rows
 
 local function _getDims(scale)
@@ -55,7 +57,7 @@ local ALIGN_VALUES = { "left", "center", "right" }
 local function getAlignment(pfx, suffix)
     local v = SUISettings:readSetting(pfx .. suffix .. "_align")
     for _, a in ipairs(ALIGN_VALUES) do if a == v then return v end end
-    return "center"  -- default
+    return "left"  -- default (KindleUI: left, like the Monthly TBR rows)
 end
 
 local function setAlignment(pfx, suffix, val)
@@ -123,8 +125,9 @@ local function buildListWidget(w, action_ids, show_icons, align, on_tap_fn, d, c
         }
     end
 
-    local inner_w = w - PAD * 2
+    local inner_w = w
     local n       = #valid_ids
+    local LineWidget = require("ui/widget/linewidget")
 
     local vg = VerticalGroup:new{ align = "center" }
 
@@ -157,10 +160,16 @@ local function buildListWidget(w, action_ids, show_icons, align, on_tap_fn, d, c
             vg[#vg + 1] = VerticalSpan:new{ width = d.row_gap }
         end
         vg[#vg + 1] = row_content
+        if i < n then
+            vg[#vg + 1] = LineWidget:new{
+                dimen = Geom:new{ w = inner_w, h = 1 },
+                background = Blitbuffer.COLOR_GRAY_D,
+            }
+        end
     end
 
     return FrameContainer:new{
-        bordersize = 0, padding = PAD, padding_top = 0, padding_bottom = 0,
+        bordersize = 0, padding = 0,
         vg,
     }
 end
@@ -247,7 +256,7 @@ function M.getHeight(ctx)
     -- When empty, getHeight must match the placeholder widget height
     if n == 0 then return d.row_h end
     n = math.min(n, MAX_AL)
-    return n * d.row_h + math.max(0, n - 1) * d.row_gap + PAD * 2
+    return n * d.row_h + math.max(0, n - 1) * (d.row_gap + 1)
 end
 
 function M.getMenuItems(ctx_menu)

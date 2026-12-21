@@ -126,6 +126,17 @@ local new_books_module = GridRenderer.makeModule{
     -- (text/bar_text styles), same mechanism Recent already relies on.
     progress_style = { default = "bar_text" },
 
+    -- KindleUI: the Monthly TBR look by default; the date each book came
+    -- onto the device on the right.
+    list_layout = { default = "list", rows = 4 },
+    sub_label = function(_ctx, _fps) return _("Newest on your device") end,
+    list_row = function(row, fp, _ctx)
+        if row.pct == nil and row.right ~= _("Finished") then
+            local mt = lfs.attributes(fp, "modification")
+            if mt then row.right = os.date("%d %b", mt) end
+        end
+    end,
+
     -- All three off by default. "New" is user-editable (not locked) even
     -- though every cover in this module is already a new book — the badge
     -- would be redundant against labelForItem's own "New" text above, but

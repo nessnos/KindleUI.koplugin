@@ -9,9 +9,11 @@
 -- it. Tap a month for the list of books finished then (tap one to open
 -- it). ‹ › on the label row go to earlier years.
 --
--- Data: books marked Finished in KOReader (sidecar summary.status
--- "complete"), dated by summary.date_finished, or by the date of the
--- status change.
+-- Data: the Reading Log (modules/module_reading_log.lua) — ebooks marked
+-- Finished in KOReader are copied there automatically, and books can be
+-- added by hand: a book on this Kindle with the date you read it, or a
+-- paper book. In each month, books with a cover sit on top and the
+-- placeholder covers (paper books, deleted ebooks) underneath.
 
 local Blitbuffer     = require("ffi/blitbuffer")
 local Device         = require("device")
@@ -76,7 +78,11 @@ end
 -- newest first. Cached per year; dropped when a book's status changes.
 -- ---------------------------------------------------------------------------
 local _cache = {}
-function M.invalidateCache() _cache = {} end
+function M.invalidateCache()
+    _cache = {}
+    local RL = package.loaded["modules/module_reading_log"]
+    if RL and RL.invalidateCache then pcall(RL.invalidateCache) end
+end
 
 local function finishDate(summary)
     if type(summary) ~= "table" then return nil end
@@ -101,7 +107,9 @@ local function readSummary(fp)
     return ds:readSetting("summary"), props.title, props.authors
 end
 
-function M.getYear(year)
+-- Books marked Finished in KOReader (sidecar scan). Used by the Reading
+-- Log to copy finished ebooks in.
+function M.scanFinished(year)
     local hist = package.loaded["readhistory"]
     local nhist = hist and hist.hist and #hist.hist or 0
     local key = tostring(year)
@@ -143,6 +151,45 @@ function M.getYear(year)
     end
     _cache[key] = data
     return data
+end
+
+-- The chart's data: the Reading Log's books of `year`, per month.
+-- Each month: books with a cover first (newest first), then the books
+-- with a placeholder cover (newest first) — so placeholders sit at the
+-- bottom of the stack.
+function M.getYear(year)
+    local ok, RL = pcall(require, "modules/module_reading_log")
+    if not (ok and RL and RL.getEntries) then return M.scanFinished(year) end
+    pcall(RL.sync)
+    local data = { months = {}, total = 0 }
+    for m = 1, 12 do data.months[m] = {} end
+    for _i, e in ipairs(RL.getEntries(year)) do
+        local m = tonumber((e.date or ""):sub(6, 7))
+        if m and m >= 1 and m <= 12 then
+            local on_device = e.fp and lfs.attributes(e.fp, "mode") == "file"
+            table.insert(data.months[m], {
+                fp = on_device and e.fp or nil, title = e.title or "?", authors = e.authors,
+                date = e.date, entry = e,
+            })
+            data.total = data.total + 1
+        end
+    end
+    for m = 1, 12 do
+        table.sort(data.months[m], function(a, b)
+            local ca, cb = a.fp ~= nil, b.fp ~= nil
+            if ca ~= cb then return ca end
+            return (a.date or "") > (b.date or "")
+        end)
+    end
+    return data
+end
+
+-- Default date when adding a book to a month: today for this month,
+-- otherwise the 1st.
+local function monthDate(year, month)
+    local now = os.date("*t")
+    if year == now.year and month == now.month then return os.date("%Y-%m-%d") end
+    return string.format("%04d-%02d-01", year, month)
 end
 
 -- ---------------------------------------------------------------------------
@@ -315,7 +362,7 @@ function YearWidget:paintTo(bb, x, y)
                 local bh = i == 1 and ch or self.slice
                 if by + bh > base - S(2) then bh = base - S(2) - by end
                 if bh > 0 then
-                    local cbb = covers and coverBB(book.fp, cw, ch)
+                    local cbb = covers and book.fp and coverBB(book.fp, cw, ch)
                     if cbb then
                         -- a slice shows the middle band of its cover
                         local src_y = i == 1 and 0 or math.max(0, math.floor((ch - bh) / 2))
@@ -327,6 +374,12 @@ function YearWidget:paintTo(bb, x, y)
                         else
                             bb:blitFrom(cbb, sx, by, 0, src_y, cw, bh)
                         end
+                    elseif not book.fp then
+                        -- placeholder cover (paper book / deleted ebook):
+                        -- soft greys, the top one with the title's initial
+                        local shades = { Blitbuffer.gray(0.14), Blitbuffer.gray(0.26), Blitbuffer.gray(0.20) }
+                        bb:paintRect(sx, by, cw, bh, shades[(i - 1) % 3 + 1])
+                        if i == 1 then self:paintInitial(bb, sx, by, cw, bh, book.title) end
                     else
                         local shades = { Blitbuffer.COLOR_GRAY_5, Blitbuffer.COLOR_GRAY_9, Blitbuffer.COLOR_GRAY_7 }
                         bb:paintRect(sx, by, cw, bh, shades[(i - 1) % 3 + 1])
@@ -354,10 +407,29 @@ function YearWidget:paintTo(bb, x, y)
     end
 end
 
+-- The title's first letter, centred on a placeholder cover, with a thin
+-- rule under it like a printed cover.
+function YearWidget:paintInitial(bb, x, y, w, h, title)
+    local letter = ((title or ""):match("[%w]") or "?"):upper()
+    local fs = math.max(8, math.min(SUIStyle.FS_TITLE, math.floor(w * 0.45)))
+    local tw = TextWidget:new{ text = letter, face = Font:getFace(SUIStyle.FACE_BOLD, fs),
+        fgcolor = Blitbuffer.COLOR_DARK_GRAY }
+    local sz = tw:getSize()
+    local ty = y + math.floor((h - sz.h) / 2) - S(2)
+    tw:paintTo(bb, x + math.floor((w - sz.w) / 2), ty)
+    tw:free()
+    local rw = math.floor(w * 0.4)
+    bb:paintRect(x + math.floor((w - rw) / 2), ty + sz.h + S(2), rw, math.max(1, S(1)), Blitbuffer.COLOR_DARK_GRAY)
+end
+
+-- Month under the tap (any month up to the current one; future months
+-- of this year: nil).
 function YearWidget:monthAt(pos)
-    if not (pos and self.dimen and self.cols) then return nil end
+    if not (pos and self.dimen) then return nil end
     local m = math.floor((pos.x - self.dimen.x) / self.col_w) + 1
-    if m >= 1 and m <= 12 and self.cols[m] then return m end
+    if m < 1 or m > 12 then return nil end
+    if self.cur_month and m > self.cur_month then return nil end
+    return m
 end
 
 function YearWidget:free()
@@ -396,47 +468,18 @@ local showMonth
 -- on the book, so it also stops counting toward the reading goal; it
 -- stays marked Finished.
 local function bookOptions(menu, year, month, b, open_fn)
-    local ButtonDialog = require("ui/widget/buttondialog")
-    local dialog
+    local RL = package.loaded["modules/module_reading_log"] or require("modules/module_reading_log")
     local function reopen()
         UIManager:close(menu)
         refreshHome()
         if #(M.getYear(year).months[month] or {}) > 0 then showMonth(year, month, open_fn) end
     end
-    dialog = ButtonDialog:new{
-        title = b.title,
-        title_align = "center",
-        buttons = {
-            {{ text = _("Open book"), callback = function()
-                UIManager:close(dialog)
-                UIManager:close(menu)
-                if open_fn then open_fn(b.fp) end
-            end }},
-            {{ text = _("Change finish date…"), callback = function()
-                UIManager:close(dialog)
-                local y, m, d = b.date:match("^(%d+)%-(%d+)%-(%d+)")
-                local DateTimeWidget = require("ui/widget/datetimewidget")
-                UIManager:show(DateTimeWidget:new{
-                    year = tonumber(y) or year, month = tonumber(m) or month, day = tonumber(d) or 1,
-                    ok_text = _("Set date"),
-                    title_text = _("Finished on"),
-                    callback = function(t)
-                        local date = string.format("%04d-%02d-%02d", t.year, t.month, t.day)
-                        writeSummary(b.fp, function(sm) sm.date_finished = date end)
-                        reopen()
-                    end,
-                })
-            end }},
-            {{ text = _("Remove from Year in Books"), callback = function()
-                UIManager:close(dialog)
-                writeSummary(b.fp, function(sm) sm.exclude_from_goals = true end)
-                UI.Notify.toast(_("Removed. It stays marked Finished, and no longer counts toward your reading goal."))
-                reopen()
-            end }},
-            {{ text = _("Cancel"), callback = function() UIManager:close(dialog) end }},
-        },
-    }
-    UIManager:show(dialog)
+    if b.entry and RL then
+        RL.showEntryDialog(b.entry, function(fp)
+            UIManager:close(menu)
+            if open_fn then open_fn(fp) end
+        end, reopen)
+    end
 end
 
 -- List of the books finished in a month. Tap (or hold) one for its
@@ -444,10 +487,27 @@ end
 showMonth = function(year, month, open_fn)
     local data = M.getYear(year)
     local list = data.months[month] or {}
-    if #list == 0 then return end
+    if #list == 0 then
+        -- an empty month: straight to adding a book
+        local RL = require("modules/module_reading_log")
+        RL.showAddChooser{ date = monthDate(year, month), on_done = refreshHome }
+        return
+    end
     local Menu = require("ui/widget/menu")
     local menu
     local items = {}
+    items[#items + 1] = {
+        text = string.format(_("+  Add a book to %s"), MONTHS[month]),
+        bold = true,
+        callback = function()
+            local RL = require("modules/module_reading_log")
+            RL.showAddChooser{ date = monthDate(year, month), on_done = function()
+                UIManager:close(menu)
+                refreshHome()
+                showMonth(year, month, open_fn)
+            end }
+        end,
+    }
     for _i, b in ipairs(list) do
         local day = tonumber(b.date:sub(9, 10))
         items[#items + 1] = {
@@ -503,11 +563,11 @@ function M.getMenuItems(ctx_menu)
     local _lc = ctx_menu._
     return {
         Config.makeStepperItem{
-            text_func     = function() return _lc("Cover size") end,
+            text_func     = function() return _lc("Cover Size") end,
             unit          = "%",
             get           = function() return getHeightPct(pfx) end,
             set           = function(v) SUISettings:saveSetting(pfx .. SETTING_HEIGHT, v) end,
-            title         = _lc("Cover size"),
+            title         = _lc("Cover Size"),
             info          = _lc("Size of the covers, as a share of the month column. The chart grows with the busiest month."),
             value_min     = HEIGHT_MIN,
             value_max     = HEIGHT_MAX,
@@ -516,13 +576,21 @@ function M.getMenuItems(ctx_menu)
             refresh       = ctx_menu.refresh,
         },
         {
-            text           = _lc("Show covers"),
+            text           = _lc("Show Covers"),
             checked_func   = function() return showCovers(pfx) end,
             keep_menu_open = true,
             callback       = function()
                 SUISettings:saveSetting(pfx .. SETTING_COVERS, not showCovers(pfx))
                 ctx_menu.refresh()
             end,
+        },
+        {
+            text = _lc("Add a Finished Book…"),
+            callback = function() require("modules/module_reading_log").showAddChooser() end,
+        },
+        {
+            text = _lc("Open the Reading Log…"),
+            callback = function() require("modules/module_reading_log").showAll(nil) end,
         },
         Config.makeLabelToggleItem("year_books", _("Year in Books"), ctx_menu.refresh, _lc),
     }

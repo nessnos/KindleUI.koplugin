@@ -462,8 +462,8 @@ function M.build(w, ctx)
         local RL = Log()
         if e and RL then
             RL.showEntryDialog(e, open_fn)
-        elseif RL and #books == 0 then
-            RL.showEditDialog(nil)
+        elseif RL then
+            RL.showAddChooser()
         end
         return true
     end
@@ -487,10 +487,10 @@ function M.getMenuItems(ctx_menu)
     local _lc = ctx_menu._
     return {
         Config.makeStepperItem{
-            text_func     = function() return _lc("Shelf height") end,
+            text_func     = function() return _lc("Shelf Height") end,
             get           = function() return rowH(pfx) end,
             set           = function(v) SUISettings:saveSetting(pfx .. SETTING_ROW_H, v) end,
-            title         = _lc("Shelf height"),
+            title         = _lc("Shelf Height"),
             info          = _lc("Height of one shelf, books included."),
             value_min     = ROW_H_MIN,
             value_max     = ROW_H_MAX,
@@ -511,7 +511,7 @@ function M.getMenuItems(ctx_menu)
             refresh       = ctx_menu.refresh,
         },
         {
-            text           = _lc("Spine colour from the cover"),
+            text           = _lc("Spine Color from the Cover"),
             checked_func   = function() return coverColours(pfx) end,
             keep_menu_open = true,
             callback       = function()
@@ -520,8 +520,8 @@ function M.getMenuItems(ctx_menu)
             end,
         },
         {
-            text = _lc("Add a finished book…"),
-            callback = function() local RL = Log(); if RL then RL.showEditDialog(nil) end end,
+            text = _lc("Add a Finished Book…"),
+            callback = function() local RL = Log(); if RL then RL.showAddChooser() end end,
         },
         {
             text = _lc("Open the Reading Log…"),
