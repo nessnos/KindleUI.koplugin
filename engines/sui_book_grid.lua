@@ -1919,34 +1919,6 @@ function GridRenderer.makeModule(spec)
             end
         end
 
-        -- KindleUI: List / Covers.
-        if spec.list_layout then
-            items[#items + 1] = Config.makeRadioSubmenuItem{
-                text    = _lc("Layout"),
-                options = {
-                    { value = "list",   label = _lc("List (like Monthly TBR)") },
-                    { value = "covers", label = _lc("Covers") },
-                },
-                get     = function() return layoutOf(pfx) end,
-                set     = function(v) SUISettings:saveSetting(pfx .. id .. "_layout", v) end,
-                refresh = refresh,
-            }
-            items[#items + 1] = Config.makeStepperItem{
-                text_func     = function() return _lc("Books Shown in List") end,
-                enabled_func  = function() return layoutOf(pfx) == "list" end,
-                get           = function() return listRows(pfx) end,
-                set           = function(v) SUISettings:saveSetting(pfx .. id .. "_list_rows", v) end,
-                title         = _lc("Books Shown in List"),
-                info          = _lc("How many books the list shows. The rest are under \"See all\"."),
-                value_min     = LIST_ROWS_MIN,
-                value_max     = LIST_ROWS_MAX,
-                value_step    = 1,
-                default_value = (spec.list_layout and spec.list_layout.rows) or LIST_ROWS_DEF,
-                separator     = true,
-                refresh       = refresh,
-            }
-        end
-
         -- Size / Appearance / Progress and Badges are grouped into their
         -- own submenus instead of sitting as ~13 flat sibling rows.
         local size_group = {}
@@ -2052,6 +2024,35 @@ function GridRenderer.makeModule(spec)
         -- solid background). Grouped separately from Size since these are
         -- checkboxes rather than value pickers, and touched far less often.
         local appearance_group = {}
+
+        -- KindleUI: List / Covers (under Appearance).
+        if spec.list_layout then
+            appearance_group[#appearance_group + 1] = Config.makeRadioSubmenuItem{
+                text    = _lc("Layout"),
+                options = {
+                    { value = "list",   label = _lc("List") },
+                    { value = "covers", label = _lc("Covers") },
+                },
+                get     = function() return layoutOf(pfx) end,
+                set     = function(v) SUISettings:saveSetting(pfx .. id .. "_layout", v) end,
+                refresh = refresh,
+            }
+            appearance_group[#appearance_group + 1] = Config.makeStepperItem{
+                text_func     = function() return _lc("Books in List") end,
+                enabled_func  = function() return layoutOf(pfx) == "list" end,
+                get           = function() return listRows(pfx) end,
+                set           = function(v) SUISettings:saveSetting(pfx .. id .. "_list_rows", v) end,
+                title         = _lc("Books in List"),
+                info          = _lc("How many books the list shows. The rest are under \"See all\"."),
+                value_min     = LIST_ROWS_MIN,
+                value_max     = LIST_ROWS_MAX,
+                value_step    = 1,
+                default_value = (spec.list_layout and spec.list_layout.rows) or LIST_ROWS_DEF,
+                separator     = true,
+                refresh       = refresh,
+            }
+        end
+
 
         local lbl = spec.label_fn and spec.label_fn(pfx) or spec.label
         if lbl then

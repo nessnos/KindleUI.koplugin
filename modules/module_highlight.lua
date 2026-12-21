@@ -307,7 +307,10 @@ function M.build(w, ctx)
     else
         row = {
             fp = h.filepath, title = h.title or "?", sub = authors,
-            right = h.page and string.format(_("p. %s"), tostring(h.page)) or nil,
+            -- only a real page number (PDF / DjVu); in EPUBs "page" is the
+            -- highlight's position in the book's file (an XPointer such as
+            -- "/body/DocFragment[12]/…"), which isn't for reading
+            right = tonumber(h.page) and string.format(_("p. %d"), math.floor(tonumber(h.page))) or nil,
         }
         opts = SOURCE_OPTS
     end
